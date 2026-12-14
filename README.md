@@ -69,7 +69,7 @@ Choose **English or Japanese** in the launcher. English is the default on either
 
 Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder with at least **5 GB free**. You don't need a separate Python installation or compiler.
 
-1. Put your original **TSF1-HA HDD CHD** and a **TSF1001 or TSF1002 A49** memory card (`.ps2`) in one folder.
+1. Put your original **TSF1-HA HDD CHD** and one **A49 card** in the same folder. Use a supported TSF1001 or TSF1002 `.ps2` card, or extract **`tsf1002-na-a.ic002`** (World) or **`tsf1001-na-a.ic002`** (Japan) directly. Keep the original `.ic002` filename. No PowerShell conversion is needed. The World `_spr.ic002` file is optional and cannot be used on its own.
 2. Add your System 256 BIOS (`r27v1602f.8g`) there or in a `bios` subfolder. You can also use **Choose BIOS** or supply a `sys256.zip` containing the same file.
 3. Run **Time-Crisis-4-Windows-Setup.exe**. Select the input folder and a different, empty destination. The first compilation can take several minutes.
 4. Open **Play Time Crisis 4.exe**. For a first run, choose **Solo** in the launcher and **Solo Play** in the game.
@@ -80,9 +80,9 @@ Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder
 | P2 keyboard in local co-op | 6 | 2 | Arrow keys | Right Ctrl | Right Shift |
 | XInput | View | Start | Either stick | RT / A | LT / B |
 
-Setup leaves the input files untouched. Both 8,388,608-byte and 8,650,752-byte cards are supported. Setup checks the A49 program, boot data and required files, allowing differences in unused space. The file size alone cannot identify the revision. The original disk image is still required.
+Setup leaves the input files untouched. Both 8,388,608-byte and 8,650,752-byte cards are supported. Setup verifies the A49 program and required files. It checks known boot and region data or an exact match to the [catalogued card image](https://github.com/mamedev/mame/blob/master/src/mame/namco/namcops2.cpp#L1140-L1159). The file size alone cannot identify the revision. The original disk image is still required.
 
-If a card fails validation, use the latest full installer and select **Open log**. Share only the error message, file size and SHA-256 checksum when reporting the issue. Keep the actual card, disk image and BIOS private.
+If a card fails validation, use the latest full installer and select **Open log**. For a card error, share only the lines beginning with `Card` or `ERROR`. Keep the actual card, disk image and BIOS private.
 
 ## If the game freezes or closes unexpectedly
 

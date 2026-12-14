@@ -4,7 +4,7 @@ This archive contains the native host, local and LAN transport, rendering and au
 
 ## Git checkout or source archive
 
-For an offline build of v0.1.3, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.1.3/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
+For an offline build of v0.1.4, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.1.4/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
 
 A Git checkout and GitHub's automatic source archives omit the large toolchain bundle. Copy only `dependencies/windows.zip` from the full source release into the same relative location before running `verify_source.py`. Keep that inner ZIP intact. Use the checksum in SOURCE-SHA256.txt to verify the bundle.
 
@@ -51,7 +51,7 @@ The multi-size icon is included as installer/TC4.ico. To regenerate it, change i
 
 The English launcher saves game_language in system256/link-controls.ini. Both local cabinets share this value. The runtime selects the A49 game's language at the language getter, without changing the original card or disk. The launcher and PC menus stay in English. New profiles use VSync, FXAA and 16x AF. Values explicitly saved through the pause menu take precedence.
 
-To test an A49 memory card locally without running the build, use `python -B installer/test_card.py "path-to-your-card.ps2"`. Mutation tests operate in memory. No game files are included in the repository.
+To test an A49 memory card locally without running the build, use `python -B installer/test_card.py "path-to-your-card.ps2"`. You can also pass the original tsf1002-na-a.ic002 or tsf1001-na-a.ic002 file. Mutation tests operate in memory. No game files are included in the repository.
 
 Run test_defaults.py as shown above to check both players, the language choice, fresh profiles, older profiles and explicit overrides without using any arcade files.
 
