@@ -4,7 +4,7 @@ This archive contains the native host, local and LAN transport, rendering and au
 
 ## Git checkout or source archive
 
-For an offline build of v0.1.2, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.1.2/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
+For an offline build of v0.1.3, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.1.3/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
 
 A Git checkout and GitHub's automatic source archives omit the large toolchain bundle. Copy only `dependencies/windows.zip` from the full source release into the same relative location before running `verify_source.py`. Keep that inner ZIP intact. Use the checksum in SOURCE-SHA256.txt to verify the bundle.
 

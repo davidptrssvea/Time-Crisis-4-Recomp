@@ -58,7 +58,45 @@ def test_profiles(root):
         assert env['VPN3_RESOLUTION'] == '4k'
 
 
+def test_reports(root):
+    from types import SimpleNamespace
+    home = root / "system256"
+    home.mkdir()
+    game = SimpleNamespace(pid=100, returncode=None)
+    jobs = [(home, {"TC4_LINK_ID": "PRIVATE", "VPN3_RESOLUTION": "4k", "VPN3_AA": "PRIVATE"})]
+    (home / "link.log").write_text(
+        "PRIVATE /Users/test\n[GS] D3D11: Adapter: NVIDIA GeForce RTX 4070 Ti\n"
+        "[perf] vsync=4500 guest_vps=60.0 host_fps=59.9 black_frames=0 "
+        "last_black(tick=0 dispfbp=0x0 srcfbp=0x0) audio_rate=48000 audio_underruns=+2 audio_dropped_frames=+1\n"
+        "host=192.168.10.1 PRIVATE\n")
+    with patch.object(play, "ROOT", root), patch.object(play, "windows", return_value=[1]), \
+            patch.object(play, "_usage", return_value="RAM 300 MiB"), \
+            patch.object(play, "user") as user:
+        report = play.SessionReport("join", 0)
+        start = report.started
+        user.IsHungAppWindow.return_value = True
+        assert not report.sample([game], jobs, start)
+        user.IsHungAppWindow.return_value = False
+        assert not report.sample([game], jobs, start+9)
+        user.IsHungAppWindow.return_value = True
+        for elapsed in (12, 15, 18, 21):
+            assert not report.sample([game], jobs, start+elapsed)
+        assert report.sample([game], jobs, start+24)
+        assert not report.sample([game], jobs, start+27)
+        text, saved = report.last
+        assert "P2" in text and "59.9 fps" in text and "4070 Ti" in text and "RAM 300" in text
+        assert "PRIVATE" not in text and "192.168" not in text and "Users" not in text
+        assert (home/"reports"/saved).read_text(encoding="utf-8").strip() == text
+        game.returncode = -1073741819
+        with patch.object(play.Path, "mkdir", side_effect=OSError):
+            report.snapshot([game], jobs, "Unexpected game exit")
+        assert "0xC0000005" in report.last[0] and report.last[1] is None
+        print("PASS: transient vs sustained hang, exit code, privacy and clipboard fallback")
+
+
 if __name__ == '__main__':
+    with TemporaryDirectory() as temp:
+        test_reports(Path(temp))
     with TemporaryDirectory() as temp:
         test_profiles(Path(temp))
     print('PASS: Solo, Local P1/P2, LAN P1/P2, saved choices and legacy profiles')

@@ -1,5 +1,6 @@
 """Time Crisis 4 Link Play launcher for Windows."""
 
+import os
 import ctypes
 import queue
 import secrets
@@ -44,6 +45,8 @@ class Launcher:
         self.events = queue.Queue()
         self.stop = threading.Event()
         self.tile = threading.Event()
+        self.report_requested = threading.Event()
+        self.last_report = None
         self.busy = False
         self.closing = False
         self.mode = tk.StringVar(value="local")
@@ -163,6 +166,8 @@ class Launcher:
         self.layout = button(bar, "Arrange windows", self.tile.set)
         self.layout.pack(side="left", padx=(8, 0))
         self.layout.configure(state="disabled")
+        self.report_button = button(bar, "Report", self.request_report)
+        self.report_button.pack(side="left", padx=(8, 0))
         self.width = self.pad.winfo_reqwidth()
         self.notice.configure(wraplength=self.width, width=1)
         self.how.configure(wraplength=self.width, width=1)
@@ -266,6 +271,7 @@ class Launcher:
 
     def idle(self, msg=None):
         self.load_window_mode()
+        self.report_button.configure(state="normal" if self.last_report else "disabled")
         self.busy = False
         for b in self.buttons.values():
             b.configure(state="normal")
@@ -292,6 +298,55 @@ class Launcher:
                 else "Use the same game version on a trusted local network."
             )
         )
+
+    def request_report(self):
+        if self.busy:
+            self.report_requested.set()
+            self.status.set("Preparing report…")
+        elif self.last_report:
+            self.preview_report(self.last_report)
+
+    def preview_report(self, report):
+        text, saved = report
+        window = tk.Toplevel(self.root, bg="#101928")
+        window.title("Time Crisis 4   /   Game report")
+        window.transient(self.root)
+        def label(value, color, size):
+            tk.Label(window, text=value, bg="#101928", fg=color, justify="left",
+                     font=("Segoe UI", size)).pack(anchor="w", padx=18, pady=(10, 0))
+        label("Game report", "white", 17)
+        label("Review the details below. Nothing is sent automatically.", "#d9e7f7", 10)
+        box = tk.Text(window, bg="#08121f", fg="#dcf3ff", relief="flat", wrap="word",
+                      font=("Consolas", 10), width=76, height=16, padx=10, pady=10)
+        box.pack(padx=18, pady=(12, 0), fill="both", expand=True)
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+        label("Saved in system256/reports/" + saved if saved else
+              "Could not save to disk. Copy the report before closing.", "#7de2ff", 9)
+        bar = tk.Frame(window, bg="#101928")
+        bar.pack(fill="x", padx=18, pady=14)
+        def copy():
+            try:
+                window.clipboard_clear()
+                window.clipboard_append(text)
+                btn.configure(text="Copied")
+            except tk.TclError:
+                btn.configure(text="Retry copy")
+        def folder():
+            try:
+                os.startfile(play.ROOT / "system256" / "reports")
+            except OSError:
+                messagebox.showwarning("Reports", "Unable to open the reports folder.", parent=window)
+        def action(title, callback, color="#25344c"):
+            widget = tk.Button(bar, text=title, command=callback, fg="white", bg=color,
+                               font=("Segoe UI", 10, "bold"), bd=0, padx=14, pady=8)
+            widget.pack(side="left", padx=(0, 8))
+            return widget
+        btn = action("Copy report", copy, "#126596")
+        if saved:
+            action("Open folder", folder)
+        action("Close", window.destroy)
+
 
     def toggle(self):
         if self.updates.installing:
@@ -325,6 +380,8 @@ class Launcher:
         display["window_mode"] = self.window_modes[self.window_mode.current()]
         self.stop.clear()
         self.tile.clear()
+        self.report_requested.clear()
+        self.report_button.configure(state="normal")
         self.busy = True
         for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.window_mode, self.language, self.address, self.token]:
             w.configure(state="disabled")
@@ -343,7 +400,9 @@ class Launcher:
     def worker(self, *args):
         msg = "Session ended."
         try:
-            play.run(*args[:4], self.stop, lambda s: self.events.put((False, s)), self.tile, chapter=args[4], display=args[5])
+            play.run(*args[:4], self.stop, lambda s: self.events.put((False, s)), self.tile,
+                     chapter=args[4], display=args[5], report_request=self.report_requested,
+                     on_report=lambda data, show: self.events.put(("report", (data, show))))
         except Exception as exc:
             if not self.stop.is_set():
                 msg = str(exc) or "Unable to start the game."
@@ -352,6 +411,12 @@ class Launcher:
     def poll(self):
         while not self.events.empty():
             done, msg = self.events.get_nowait()
+            if done == "report":
+                self.last_report, show = msg
+                if show and not self.closing:
+                    self.status.set("Report ready. You can copy it from the preview.")
+                    self.preview_report(self.last_report)
+                continue
             if done:
                 if self.closing:
                     self.root.destroy()

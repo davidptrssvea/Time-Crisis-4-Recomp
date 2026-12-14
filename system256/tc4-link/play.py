@@ -1,5 +1,9 @@
 """Start real interactive TC4 cabinets with independent profiles and shared link transport."""
 
+import re
+import sys
+import secrets
+from collections import deque
 import ctypes as C
 import configparser
 from ctypes import wintypes as W
@@ -8,7 +12,6 @@ import os
 import shutil
 import socket
 import subprocess as sp
-import sys
 import time
 import tempfile
 import chapters
@@ -203,7 +206,128 @@ def apply_display(home, env, choices):
         env["VPN3_" + k.upper()] = v
 
 
-def run(mode, controls, address, code, stop, status, tile, display=None, chapter=0):
+# The launcher runs separately from the native game. Keep reports small and
+# reconstruct every field from known values rather than copying the raw log.
+class _Counters(C.Structure):
+    _fields_ = [("cb", W.DWORD), ("faults", W.DWORD), ("peak", C.c_size_t),
+                ("working", C.c_size_t), ("rest", C.c_size_t * 6)]
+
+
+def _usage(game):
+    handle = W.HANDLE(game._handle)
+    counters = _Counters()
+    counters.cb = C.sizeof(counters)
+    times = [C.c_ulonglong() for _ in range(4)]
+    if not C.windll.psapi.GetProcessMemoryInfo(handle, C.byref(counters), counters.cb):
+        return "memory unavailable"
+    text = f"RAM {counters.working >> 20} MiB (peak {counters.peak >> 20})"
+    if C.windll.kernel32.GetProcessTimes(handle, *(C.byref(t) for t in times)):
+        text += f", cumulative CPU {(times[2].value + times[3].value)/10000000:.1f}s"
+    return text
+
+
+def _metrics(home):
+    try:
+        with (home / "link.log").open("rb") as f:
+            start = f.read(131072)
+            f.seek(max(0, f.seek(0, 2) - 131072))
+            tail = f.read().decode("ascii", "replace")
+    except OSError:
+        return ["Performance log unavailable"]
+    lines = []
+    adapter = re.search(rb"(?m)^\[GS\] D3D11: Adapter: ((?:NVIDIA|AMD|Intel|Microsoft|Radeon)[A-Za-z0-9 ().+-]{1,72})\r?$", start)
+    if adapter:
+        lines.append("D3D11 adapter " + adapter[1].decode("ascii"))
+    for m in list(re.finditer(
+            r"\[perf\] vsync=(\d+) guest_vps=([\d.]+) host_fps=([\d.]+) black_frames=(\d+)"
+            r"[^\n]{0,135}?audio_rate=([\d.]+) audio_underruns=\+(\d+) audio_dropped_frames=\+(\d+)", tail))[-6:]:
+        lines.append("tick {} | guest {} | host {} fps | black {} | audio {} Hz | underruns +{} | drops +{}".format(*m.groups()))
+    for component in ("game", "gpu"):
+        samples = re.findall(r"\[perf-" + component + r"\] vsync=(\d+) (?:swaps|completed)=(\d+) (?:swap|gs)_fps=([\d.]+)", tail)
+        if samples:
+            lines.append(component + " tick {} | frames {} | {} fps".format(*samples[-1]))
+    for flag in ("DXGI_ERROR_DEVICE_REMOVED", "DXGI_ERROR_DEVICE_HUNG", "DXGI_ERROR_DEVICE_RESET",
+                 "[main] fatal exception", "[run] window close requested", "[run] exiting loop"):
+        if flag in tail:
+            lines.append(flag)
+    return lines or ["No frame statistics yet"]
+
+
+class SessionReport:
+    def __init__(self, mode, chapter):
+        self.mode, self.chapter = mode, chapter
+        self.started = self.next_sample = time.monotonic()
+        self.stalled = {}
+        self.history = deque(maxlen=6)
+        self.flagged = False
+        self.last = None
+
+    def snapshot(self, games, jobs, reason):
+        version = Path(__file__).with_name("version.txt")
+        try:
+            build = version.read_text("ascii").strip()
+        except (OSError, UnicodeError):
+            build = ""
+        if not re.fullmatch(r"\d{1,6}\.\d{1,6}\.\d{1,6}", build):
+            build = "local build"
+        win = sys.getwindowsversion()
+        lines = [f"Time Crisis 4 | {build} | {reason}",
+                 f"Windows build {win.build} | {self.mode} | {int(time.monotonic()-self.started)}s elapsed",
+                 "Start selection: " + chapters.LABELS[self.chapter]]
+        for number, (game, (home, env)) in enumerate(zip(games, jobs), 1):
+            side = 2 if self.mode == "join" else number
+            code = game.returncode
+            state = "running" if code is None else f"exit 0x{code & 0xffffffff:08X}"
+            lines.extend(["", f"P{side} | {state}"])
+            options = []
+            for key in ("TC4_GAME_LANGUAGE", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
+                        "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
+                value = env.get(key, "")
+                if value in ("en", "ja", "fxaa", "off", "original", "720p", "1080p", "4k",
+                             "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
+                    options.append(key.split("_", 1)[1] + "=" + value)
+            lines.append("Launch: " + " ".join(options))
+            lines.extend(_metrics(home))
+        lines.extend(["", "Recent process samples"] + list(self.history))
+        text = "\n".join(lines)
+        saved = None
+        try:
+            folder = ROOT / "system256" / "reports"
+            folder.mkdir(exist_ok=True)
+            name = time.strftime("TC4-%Y%m%d-%H%M%S-") + secrets.token_hex(3) + ".txt"
+            with (folder / name).open("x", encoding="utf-8") as f:
+                f.write(text + "\n")
+            saved = name
+        except OSError:
+            pass  # The preview and clipboard must also work on a read-only disk.
+        self.last = (text, saved)
+
+    def sample(self, games, jobs, now):
+        if self.flagged or now < self.next_sample:
+            return False
+        self.next_sample = now + 3
+        states = []
+        blocked = []
+        for i, game in enumerate(games):
+            side = 2 if self.mode == "join" else i + 1
+            handles = windows(game.pid)
+            hung = any(user.IsHungAppWindow(W.HWND(h)) for h in handles)
+            if hung:
+                if now - self.stalled.setdefault(i, now) >= 12:
+                    blocked.append(f"P{side}")
+            else:
+                self.stalled.pop(i, None)
+            state = "not responding" if hung else "responsive" if handles else "no window"
+            states.append(f"P{side} {state}, {_usage(game)}")
+        self.history.append(f"{int(now-self.started)}s | " + " | ".join(states))
+        if blocked:
+            self.snapshot(games, jobs, "Window not responding: " + ", ".join(blocked))
+            self.flagged = True
+            return True
+        return False
+
+
+def run(mode, controls, address, code, stop, status, tile, display=None, chapter=0, report_request=None, on_report=None):
     solo = mode == "solo"
     local = mode == "local"
     sides = [1, 2] if local else [2 if mode == "join" else 1]
@@ -230,7 +354,9 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
         status("Starting game  ·  " + chapters.LABELS[chapter])
         for home, _ in jobs:
             chapters.select(home, chapter)
+        report = SessionReport(mode, chapter)
         for home, env in jobs:
+            env["PS2X_PERF_LOG"] = "1"
             if stop.is_set():
                 return
             apply_display(home, env, display)
@@ -251,12 +377,27 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
             status("Choose Solo Play  ·  " + chapters.LABELS[chapter])
         started = time.monotonic()
         while not stop.wait(0.15):
+            exits = [g.poll() for g in games]
+            if any(code not in (0, None) for code in exits):
+                report.snapshot(games, jobs, "Unexpected game exit")
+                if on_report:
+                    on_report(report.last, True)
+                raise RuntimeError("Game exited unexpectedly. Select Report for details.")
+            if report_request is not None and report_request.is_set():
+                report_request.clear()
+                report.snapshot(games, jobs, "Player snapshot")
+                if on_report:
+                    on_report(report.last, True)
+            if report.sample(games, jobs, time.monotonic()):
+                if on_report:
+                    on_report(report.last, False)
+                status("Game not responding. Report captured. The game is still running.")
             if relay and relay.error:
                 raise relay.error
-            if any(g.poll() is not None for g in games):
+            if any(code is not None for code in exits):
                 if not exe.is_file():
                     raise RuntimeError("Game file missing. Check Windows Security history.")
-                if any(g.returncode not in (0, None) for g in games) or not online:
+                if not online:
                     raise RuntimeError("Game closed. See link.log in " + str(jobs[0][0]))
                 break
             if local and (

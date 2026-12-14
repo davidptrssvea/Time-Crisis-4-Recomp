@@ -84,6 +84,12 @@ Setup leaves the input files untouched. Both 8,388,608-byte and 8,650,752-byte c
 
 If a card fails validation, use the latest full installer and select **Open log**. Share only the error message, file size and SHA-256 checksum when reporting the issue. Keep the actual card, disk image and BIOS private.
 
+## If the game freezes or closes unexpectedly
+
+Leave the launcher open. If the picture freezes, **Alt+Tab** back to the launcher and choose **Report → Copy report** before ending the session. A game window that stops responding to Windows for a sustained period also triggers an automatic snapshot. A frozen picture can still respond to Windows, so use **Report** even if there is no warning.
+
+An unexpected nonzero game exit opens the report automatically. Review it and include what was happening just before the problem. The launcher saves small text files under `system256/reports`. They include the version, Windows build, graphics adapter when available, launch options, process samples, frame and audio counters and any game exit code. The report excludes raw logs, memory dumps, screenshots, game files, local paths and LAN credentials. Nothing is sent automatically.
+
 ## Under the hood
 
 **What gets recompiled?** Setup runs a modified [PS2Recomp toolchain](dependencies/BASELINES.md) on the program from your A49 card. It generates C++ and uses LLVM-MinGW to build a native Windows game library locally. The runtime provides the System 256 hardware services that the translated code expects. The installer removes its temporary compiler files once the build finishes.
