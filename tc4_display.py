@@ -35,16 +35,16 @@ def pause_environment(path):
     # Valid saved choices, including explicit zeroes, override them below.
     values = read_settings(path)
     env = {"VPN3_RESOLUTION": read_resolution(path), "VPN3_VSYNC": "1",
-           "VPN3_AA": "fxaa", "VPN3_AF": "16"}
+           "VPN3_AA": "fxaa", "VPN3_AF": "16", "VPN3_WINDOW_MODE": "0"}
     for name in ("sight", "p2_sight"):
-        if values.get(name) in ("standard", "blue-circle", "red-square", "high-contrast", "custom"):
+        if values.get(name) in ("standard", "blue-circle", "red-square", "high-contrast", "custom", "off"):
             env["VPN3_" + name.upper()] = values[name]
     crt = ("off", "arcade", "soft", "sharp", "royale", "sd", "dx")
     numeric = {
         "master": range(401), "music": range(101), "voice": range(101),
         "effects": range(101), "crt": range(len(crt)), "aa": (0, 1),
         "af": (0, 2, 4, 8, 16), "border": (0, 100, 150),
-        "show_fps": (0, 1), "vsync": (0, 1), "player_mode": range(5),
+        "window_mode": (0, 1, 2), "show_fps": (0, 1), "vsync": (0, 1), "player_mode": range(5),
         "mouse_aim_offset_x": range(-64, 65), "mouse_aim_offset_y": range(-64, 65),
         "sight_size": range(50, 251), "p2_sight_size": range(50, 251),
         "sight_thickness": range(50, 301), "p2_sight_thickness": range(50, 301),

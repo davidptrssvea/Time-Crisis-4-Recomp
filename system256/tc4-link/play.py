@@ -89,10 +89,9 @@ def profile(side, local, session_name, controls, *, home=None):
         TC4_LINK_SIDE=str(side),
         TC4_LINK_ID=session_name,
         VPN3_PLAYER_MODE="3",
-        VPN3_START_FULLSCREEN="0",
     )
     if not session_name:
-        for key in ("TC4_LINK_SIDE", "TC4_LINK_ID", "VPN3_PLAYER_MODE", "VPN3_START_FULLSCREEN"):
+        for key in ("TC4_LINK_SIDE", "TC4_LINK_ID", "VPN3_PLAYER_MODE"):
             env.pop(key, None)
         env.update(pause_environment(settings))
     if local and side == 2 and "VPN3_KEYS_START" not in env:
@@ -105,6 +104,8 @@ def profile(side, local, session_name, controls, *, home=None):
                 env[name] = second
     if local:
         env["TC4_LINK_LOCAL"] = "1"
+        if env["VPN3_WINDOW_MODE"] == "1":
+            env["VPN3_WINDOW_MODE"] = "0"
     if controls in ("m", "1", "2", "k", "r", "d"):
         env["TC4_LINK_INPUT"] = controls
     return home, env
@@ -134,11 +135,11 @@ def windows(pid):
     return found
 
 
-def arrange(games):
+def arrange(games, borderless=False):
     work = W.RECT()
     user.SystemParametersInfoW(48, 0, C.byref(work), 0)
     width = (work.right - work.left) // 2
-    height = min(work.bottom - work.top, round(width * 9 / 16) + 37)
+    height = min(work.bottom - work.top, round(width * 9 / 16) + (0 if borderless else 37))
     top = (work.bottom + work.top - height) // 2
     for i, game in enumerate(games):
         for hwnd in windows(game.pid):
@@ -192,7 +193,7 @@ def save_choices(path, choices):
 
 
 def apply_display(home, env, choices):
-    valid = {"arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
+    valid = {"window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
     if not choices:
         return
     if any(v not in valid.get(k, ()) for k, v in choices.items()):
@@ -267,7 +268,7 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
                 )
             ):
                 tile.clear()
-                arrange(games)
+                arrange(games, jobs[0][1].get("VPN3_WINDOW_MODE") == "0")
                 tiled = True
             if not online and all(U32.unpack_from(mm, i * RING + 4)[0] > 5 for i in range(2)):
                 online = True

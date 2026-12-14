@@ -43,6 +43,11 @@ void loadGroup(const Values& v,const std::string& prefix,Keys& keys,bool pad=fal
 inline void refresh(KzgsPauseSettings& s) {
     if(!s.localProfiles) return;
     auto values=read(std::getenv("TC4_LOCAL_BINDINGS"));
+    for (int seat=0; seat<2; ++seat) {
+        auto it=values.find(seat ? "p2.sight" : "p1.sight");
+        if(it!=values.end() && unsigned(it->second)<vpn3::sights.size())
+            (seat==int(s.secondCabinet) ? s.sight : s.p2Sight)=it->second;
+    }
     loadGroup(values,"p1.mouse.",s.keysFor(false,false));
     loadGroup(values,"p2.mouse.",s.keysFor(true,false));
     loadGroup(values,"p2.keyboard.",s.keysFor(true,true),false,true);
@@ -91,6 +96,14 @@ inline bool save(KzgsPauseSettings& current, KzgsPauseSettings& saved) {
     group("p2.keyboard.",current.keysFor(true,true),saved.keysFor(true,true));
     group("p1.pad.",current.p1Buttons,saved.p1Buttons,true);
     group("p2.pad.",current.p2Buttons,saved.p2Buttons,true);
+    for (int seat=0; seat<2; ++seat) {
+        const bool currentSeat = seat==int(current.secondCabinet);
+        const int style = currentSeat ? current.sight : current.p2Sight;
+        if(style == (currentSeat ? saved.sight : saved.p2Sight))continue;
+        if(!changed)values=read(file);
+        changed=true;
+        values[seat ? "p2.sight" : "p1.sight"]=style;
+    }
     if(!changed) return true;
     auto tmp=file;
     tmp+="."+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".tmp";
@@ -127,6 +140,7 @@ struct TestSight {
         thickness=get("sight_thickness",thickness,50,vpn3::maxSightThickness);
         dx=get("mouse_aim_offset_x",0,-vpn3::maxMouseAimOffset,vpn3::maxMouseAimOffset);
         dy=get("mouse_aim_offset_y",0,-vpn3::maxMouseAimOffset,vpn3::maxMouseAimOffset);
+        if(read(std::getenv("TC4_LOCAL_BINDINGS")).contains("p2.sight")) return;
         std::ifstream input(path);
         for(std::string line;std::getline(input,line);)
             if(line.starts_with("sight="))

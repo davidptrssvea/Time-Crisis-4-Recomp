@@ -129,7 +129,12 @@ class Launcher:
         self.language = ttk.Combobox(language_row, state="readonly", width=24,
                                      font=("Segoe UI", 10), values=("English", "Japanese"))
         self.language.current(1 if self.preferences.get("game_language") == "ja" else 0)
-        self.language.pack(side="right", expand=True, fill="x")
+        self.language.configure(width=12)
+        self.language.pack(side="left", expand=True, fill="x")
+        tk.Label(language_row, text="Window mode", fg="#9fb6d3", bg="#101928",
+                 font=("Segoe UI", 10)).pack(side="left", padx=12)
+        self.window_mode = ttk.Combobox(language_row, state="readonly", width=14, font=("Segoe UI", 10))
+        self.window_mode.pack(side="right", expand=True, fill="x")
         self.network = tk.Frame(area, bg="#101928")
         self.host_label = tk.Label(self.network, fg="#9fb6d3", bg="#101928", font=("Segoe UI", 10))
         self.host_label.grid(row=0, column=0, sticky="w")
@@ -248,7 +253,19 @@ class Launcher:
         self.root.clipboard_clear()
         self.root.clipboard_append(self.code.get())
 
+    def load_window_mode(self):
+        mode = self.mode.get()
+        folder = {"solo": "local-play", "local": "link-local-1",
+                  "host": "link-lan-1", "join": "link-lan-2"}[mode]
+        path = play.ROOT / "system256" / folder / play.SETTINGS
+        saved = read_settings(path).get("window_mode", "0")
+        self.window_modes = ("0", "2") if mode == "local" else ("0", "1", "2")
+        labels = ("Borderless", "Fullscreen", "Windowed")
+        self.window_mode.configure(state="readonly", values=[labels[int(n)] for n in self.window_modes])
+        self.window_mode.current(self.window_modes.index(saved) if saved in self.window_modes else 0)
+
     def idle(self, msg=None):
+        self.load_window_mode()
         self.busy = False
         for b in self.buttons.values():
             b.configure(state="normal")
@@ -305,10 +322,11 @@ class Launcher:
         self.controls_changed()
         display = {k: v for k, v in (("resolution", RES[self.res.current()]),
                    ("arcade_safe", ASPECT[self.aspect.current()])) if v is not None}
+        display["window_mode"] = self.window_modes[self.window_mode.current()]
         self.stop.clear()
         self.tile.clear()
         self.busy = True
-        for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.language, self.address, self.token]:
+        for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.window_mode, self.language, self.address, self.token]:
             w.configure(state="disabled")
         if mode == "solo":
             controls = (("a",), ("1",), ("r",), ("d",))[self.pad.current()]

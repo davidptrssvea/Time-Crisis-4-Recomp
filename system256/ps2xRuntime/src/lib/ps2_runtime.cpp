@@ -97,6 +97,11 @@ void loadGroup(const Values& v,const std::string& prefix,Keys& keys,bool pad=fal
 inline void refresh(KzgsPauseSettings& s) {
     if(!s.localProfiles) return;
     auto values=read(std::getenv("TC4_LOCAL_BINDINGS"));
+    for (int seat=0; seat<2; ++seat) {
+        auto it=values.find(seat ? "p2.sight" : "p1.sight");
+        if(it!=values.end() && unsigned(it->second)<vpn3::sights.size())
+            (seat==int(s.secondCabinet) ? s.sight : s.p2Sight)=it->second;
+    }
     loadGroup(values,"p1.mouse.",s.keysFor(false,false));
     loadGroup(values,"p2.mouse.",s.keysFor(true,false));
     loadGroup(values,"p2.keyboard.",s.keysFor(true,true),false,true);
@@ -145,6 +150,14 @@ inline bool save(KzgsPauseSettings& current, KzgsPauseSettings& saved) {
     group("p2.keyboard.",current.keysFor(true,true),saved.keysFor(true,true));
     group("p1.pad.",current.p1Buttons,saved.p1Buttons,true);
     group("p2.pad.",current.p2Buttons,saved.p2Buttons,true);
+    for (int seat=0; seat<2; ++seat) {
+        const bool currentSeat = seat==int(current.secondCabinet);
+        const int style = currentSeat ? current.sight : current.p2Sight;
+        if(style == (currentSeat ? saved.sight : saved.p2Sight))continue;
+        if(!changed)values=read(file);
+        changed=true;
+        values[seat ? "p2.sight" : "p1.sight"]=style;
+    }
     if(!changed) return true;
     auto tmp=file;
     tmp+="."+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".tmp";
@@ -181,6 +194,7 @@ struct TestSight {
         thickness=get("sight_thickness",thickness,50,vpn3::maxSightThickness);
         dx=get("mouse_aim_offset_x",0,-vpn3::maxMouseAimOffset,vpn3::maxMouseAimOffset);
         dy=get("mouse_aim_offset_y",0,-vpn3::maxMouseAimOffset,vpn3::maxMouseAimOffset);
+        if(read(std::getenv("TC4_LOCAL_BINDINGS")).contains("p2.sight")) return;
         std::ifstream input(path);
         for(std::string line;std::getline(input,line);)
             if(line.starts_with("sight="))
@@ -304,6 +318,7 @@ namespace
         return fallback;
     }
 
+    int tc4WindowMode();
     KzgsPauseSettings vpn3PauseSettingsFromEnvironment(const std::array<int, vpn3::ControlCount> &bindings)
     {
         const char *aa = std::getenv("VPN3_AA");
@@ -322,6 +337,7 @@ namespace
 #endif
         settings.playerMode = vpn3::setting("VPN3_PLAYER_MODE", vpn3::Automatic, vpn3::Automatic, lastMode);
         settings.hdUI = vpn3::setting("VPN3_HD_UI", 0, 0, 1) != 0;
+        settings.windowMode = tc4WindowMode();
         settings.arcadeSafe = vpn3::setting("VPN3_ARCADE_SAFE", 0, 0, 1);
         settings.guideFocus = vpn3::setting("VPN3_GUIDE_FOCUS", 1, 0, 1) != 0;
         settings.vsync = vpn3::setting("VPN3_VSYNC", 0, 0, 1) != 0;
@@ -382,6 +398,53 @@ namespace
                               static_cast<int>(position.y) + (monitorHeight - height) / 2);
     }
 
+    // Numbering is shared with the launcher. Each local cabinet gets half the desktop.
+    int tc4WindowMode()
+    {
+        if (std::getenv("TC4_LINK_WINDOW_TEST")) return 2;
+        const int mode = vpn3::setting("VPN3_WINDOW_MODE", 0, 0, 2);
+        return (mode == 1 && std::getenv("TC4_LINK_LOCAL")) ? 0 : mode;
+    }
+
+    void tc4SetWindowMode(int mode, const vpn3::Resolution& resolution)
+    {
+        const bool pair = std::getenv("TC4_LINK_LOCAL") != nullptr;
+        if (pair)
+        {
+            if (mode == 2) ClearWindowState(FLAG_WINDOW_UNDECORATED);
+            else SetWindowState(FLAG_WINDOW_UNDECORATED);
+            const int monitor = GetCurrentMonitor();
+            const auto origin = GetMonitorPosition(monitor);
+            const int w = GetMonitorWidth(monitor) / 2, h = GetMonitorHeight(monitor);
+            const bool right = vpn3::setting("TC4_LINK_SIDE", 1, 1, 2) == 2;
+            const int height = std::min(h - 80, w * 9 / 16);
+            SetWindowSize(std::max(320, w - (mode == 2 ? 18 : 0)), std::max(240, height));
+            SetWindowPosition(int(origin.x) + (right ? w : 0) + (mode == 2 ? 9 : 0),
+                              int(origin.y) + (h - height) / 2);
+            return;
+        }
+        if (IsWindowFullscreen()) ToggleFullscreen();
+        if (IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) ToggleBorderlessWindowed();
+        if (mode == 2)
+        {
+            fitVpn3Window(resolution, true);
+        }
+        else if (mode == 1)
+        {
+            // Enter GLFW monitor mode at the desktop size, independent of the GS raster.
+            const int monitor = GetCurrentMonitor();
+            const auto origin = GetMonitorPosition(monitor);
+            SetWindowPosition(int(origin.x), int(origin.y));
+            SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
+            ToggleFullscreen();
+        }
+        else
+        {
+            ToggleBorderlessWindowed();
+            ClearWindowState(FLAG_WINDOW_TOPMOST);
+        }
+    }
+
     void setVpn3ResolutionTitle(const vpn3::Resolution &resolution)
     {
         const char *gameName = std::getenv("TC4_SUPER_SYSTEM256") ? "Time Crisis 4 - " : "Vampire Night Export - ";
@@ -415,6 +478,7 @@ namespace
         std::ofstream out(temporary, std::ios::trunc);
         out << "master=" << settings.master << '\n' << "music=" << settings.music << '\n'
             << "voice=" << settings.voice << '\n' << "effects=" << settings.effects << '\n'
+            << "window_mode=" << settings.windowMode << '\n'
             << "arcade_safe=" << settings.arcadeSafe << '\n'
             << "hd_ui=" << settings.hdUI << '\n'
             << "guide_focus=" << settings.guideFocus << '\n'
@@ -1805,7 +1869,7 @@ bool PS2Runtime::initialize(const char *title)
 #ifdef PS2X_HAVE_KZGS
         const bool probePresentSize = hiddenProbe && std::getenv("VPN3_TEST_PRESENT_SIZE");
         const bool arcadeWindow = !hiddenProbe && std::getenv("VPN3_PLAY") && std::getenv("VPN3_RESOLUTION");
-        const bool startFullscreen = arcadeWindow && vpn3::setting("VPN3_START_FULLSCREEN", 0, 0, 1);
+        const bool startFullscreen = arcadeWindow && (tc4WindowMode() != 2 || std::getenv("TC4_LINK_LOCAL"));
         if (probePresentSize)
             windowFlags |= FLAG_WINDOW_UNDECORATED;
         if (startFullscreen)
@@ -1833,7 +1897,7 @@ bool PS2Runtime::initialize(const char *title)
             }
             if (startFullscreen)
             {
-                ToggleBorderlessWindowed();
+                tc4SetWindowMode(tc4WindowMode(), resolution);
                 if(!std::getenv("TC4_LINK_WINDOW_TEST"))ClearWindowState(FLAG_WINDOW_HIDDEN);
                 SetWindowFocused();
             }
@@ -4736,11 +4800,6 @@ void PS2Runtime::run()
     const char mode=inputMode?*inputMode:0;
     const bool dedicatedPad=mode=='1'||mode=='2'||mode=='k';
     const bool rawRequested=std::getenv("VPN3_RAW_MOUSE") || (hiddenProbe && std::getenv("VPN3_TEST_RAW_MOUSE"));
-    if (const char *style = std::getenv("VPN3_SIGHT"))
-    {
-        if ((arcadePlay || (hiddenProbe && std::getenv("VPN3_TEST_SIGHT"))) && desktopSight.install(style))
-            std::fprintf(stderr, "[VPN3 SIGHT] cursor %s installed\n", style);
-    }
 #endif
     const uint64_t pauseTestTick = hiddenProbe
         ? vpn3::setting("VPN3_TEST_PAUSE_TICK", 0, 0, 1000000) : 0;
@@ -4752,6 +4811,13 @@ void PS2Runtime::run()
     const char *pauseFile = arcadePlay || pauseTestTick ? std::getenv("VPN3_PAUSE_SETTINGS") : nullptr;
     auto pauseSettings = vpn3PauseSettingsFromEnvironment(bindings);
     tc4bindings::init(pauseSettings);
+#if defined(_WIN32)
+    auto syncCursor = [&] {
+        if (pauseSettings.sight >= vpn3::HighContrastSight) desktopSight.reset();
+        else desktopSight.install(vpn3::sights[pauseSettings.sight]);
+    };
+    if (arcadePlay || (hiddenProbe && std::getenv("VPN3_TEST_SIGHT"))) syncCursor();
+#endif
     auto sharedSnapshot=pauseSettings;
     if (tc4Cabinet)
     {
@@ -4766,6 +4832,8 @@ void PS2Runtime::run()
     bindings = pauseSettings.bindings;
     KzgsPauseMenuState pauseState;
     int activeSight = pauseSettings.sight;
+    int activeWindowMode = pauseSettings.windowMode;
+    int preferredFullscreen = activeWindowMode == 1 ? 1 : 0;
     auto savedPauseSettings = pauseSettings;
     if (gpuPresentation && (arcadePlay || pauseTestTick))
         kzgsSetShowFps(pauseSettings.showFps);
@@ -5040,6 +5108,12 @@ void PS2Runtime::run()
             if(peerState!=2)leavePeerTest=false;
             if(!pauseMenu && ((waiting && peerState==0) || (peerState==2 && !wasTesting && !leavePeerTest))){
                 tc4bindings::refresh(pauseSettings);
+#if defined(_WIN32)
+                if (arcadePlay && activeSight != pauseSettings.sight) {
+                    syncCursor();
+                    activeSight = pauseSettings.sight;
+                }
+#endif
                 sharedSnapshot=pauseSettings;
                 bindings=pauseSettings.bindings;
             }
@@ -5548,7 +5622,7 @@ void PS2Runtime::run()
                         ps2x::hardware_gs::setRasterScale(resolution->rasterScale);
                         if (arcadePlay)
                         {
-                            if (!IsWindowFullscreen() && !IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE))
+                            if (activeWindowMode == 2 && !std::getenv("TC4_LINK_LOCAL"))
                                 fitVpn3Window(*resolution, false);
                             setVpn3ResolutionTitle(*resolution);
                             ps2x::hardware_gs::resize(GetRenderWidth(), GetRenderHeight());
@@ -5562,6 +5636,12 @@ void PS2Runtime::run()
                                      resolution->label, resolution->rasterScale);
                     }
 #if defined(_WIN32)
+                    if (arcadePlay && activeWindowMode != pauseSettings.windowMode)
+                    {
+                        activeWindowMode = pauseSettings.windowMode;
+                        if (activeWindowMode != 2) preferredFullscreen = activeWindowMode;
+                        tc4SetWindowMode(activeWindowMode, *resolution);
+                    }
                     if ((arcadePlay || pauseTestTick) && activeSight != pauseSettings.sight)
                     {
                         if (pauseSettings.sight >= vpn3::HighContrastSight)
@@ -5627,7 +5707,12 @@ void PS2Runtime::run()
         {
 #ifdef PS2X_HAVE_KZGS
             if (arcadePlay && ((rawMode && fullscreenBinding<0) || IsWindowFocused()) && bindingPressed(fullscreenBinding))
-                ToggleBorderlessWindowed();
+            {
+                activeWindowMode = activeWindowMode == 2 ? preferredFullscreen : 2;
+                pauseSettings.windowMode = activeWindowMode;
+                tc4SetWindowMode(activeWindowMode, *resolution);
+                if (saveVpn3PauseSettings(pauseFile, pauseSettings)) savedPauseSettings = pauseSettings;
+            }
             if (screenshotDirectory && ((rawMode && screenshotBinding<0) || IsWindowFocused()) && bindingPressed(screenshotBinding))
             {
                 const std::filesystem::path directory(screenshotDirectory);
@@ -5764,7 +5849,8 @@ void PS2Runtime::run()
                 pointer.x >= viewport.x && pointer.y >= viewport.y &&
                 pointer.x < viewport.x + viewport.width && pointer.y < viewport.y + viewport.height;
             drawSight[0] |= mouseOverlay;
-            const bool hideCursor = padOwnsPlayerOne || rawMode || mouseOverlay;
+            const bool hideCursor = padOwnsPlayerOne || rawMode || mouseOverlay ||
+                (focused && pauseSettings.sight == vpn3::HiddenSight);
             if (gpuPresentation && cursorHidden != hideCursor)
             {
                 cursorHidden = hideCursor;
@@ -5840,7 +5926,7 @@ void PS2Runtime::run()
                     ShowCursor();
                 cursorHidden = showSight;
             }
-            if (!gpuPresentation && showSight)
+            if (!gpuPresentation && showSight && pauseSettings.sight != vpn3::HiddenSight)
             {
                 DrawCircleLines(static_cast<int>(aim.cursor.x), static_cast<int>(aim.cursor.y), 6.0f, WHITE);
                 DrawCircle(static_cast<int>(aim.cursor.x), static_cast<int>(aim.cursor.y), 1.0f, WHITE);

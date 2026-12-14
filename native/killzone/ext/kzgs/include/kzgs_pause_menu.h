@@ -23,8 +23,8 @@ namespace vpn3
 		{"fullscreen", "VPN3_BIND_FULLSCREEN", "Fullscreen", 300},
 		{"screenshot", "VPN3_BIND_SCREENSHOT", "Screenshot", 301},
 	}};
-	enum Sight { StandardSight, BlueCircleSight, RedSquareSight, HighContrastSight, CustomSight };
-	inline constexpr std::array<std::string_view, 5> sights{"standard", "blue-circle", "red-square", "high-contrast", "custom"};
+	enum Sight { StandardSight, BlueCircleSight, RedSquareSight, HighContrastSight, CustomSight, HiddenSight };
+	inline constexpr std::array<std::string_view, 6> sights{"standard", "blue-circle", "red-square", "high-contrast", "custom", "off"};
 	inline constexpr int maxSightSize = 250;
 	inline constexpr int maxSightThickness = 300;
 	inline constexpr int maxMouseAimOffset = 64;
@@ -94,6 +94,7 @@ struct KzgsPauseSettings
 	int mouseAimOffsetX = 0;
 	int mouseAimOffsetY = 0;
 
+	int windowMode = 0;
 	bool operator==(const KzgsPauseSettings&) const = default;
 };
 

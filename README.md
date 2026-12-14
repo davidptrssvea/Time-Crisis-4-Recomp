@@ -24,6 +24,8 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 | Two XInput controllers | Use either stick to aim. RT or A fires, LT or B controls the pedal. |
 | One mouse | P1 takes the mouse. P2 can use a controller or the keyboard. |
 
+**Playing with light guns?** Choose **Light gun (Raw Input)** in Solo or **Two light guns (Raw Input)** for local co-op. During Raw Input play the Windows pointer stays inside the focused game window, so a mouse-button pedal is less likely to click the desktop when you aim past the edge. Pause or switch windows to release the pointer. To hide the aiming overlay, choose **Esc → Controls → Player 1 or Player 2 → Crosshair → Off**.
+
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
 **At the mode select screen**, choose Link Play on the **right for P1** and on the **left for P2**. On LAN, both PCs need the same build and the host picks the starting chapter.
@@ -33,6 +35,10 @@ Press **Esc → Input Test** to check both players' aim and buttons, even in Sol
 A wider camera can reveal enemies waiting just outside the original picture. **16:9 Arcade Safe 2** widens the 3D view but holds back supported enemy models until they reach the original 4:3 boundary. Then the whole model appears, including the part still outside that boundary.
 
 The camera and aiming math change together. Corner gauges move to the edges, prompts stay centered, and light effects get their own widescreen treatment. The final battle has widescreen support too. Switch back to **4:3 Original** from the pause menu whenever you like.
+
+## Choose your window mode
+
+**Borderless** fills the screen by default. Choose **Fullscreen** for monitor fullscreen or **Windowed** for a normal desktop window. Set **Window mode** in the launcher or under **Esc → Display** and resume. **F11** switches between a window and your current full-screen mode. Local co-op tiles two borderless windows by default and offers Windowed as an alternative. The display shape and internal resolution are independent of window mode.
 
 ## Choose your cabinet
 
@@ -74,7 +80,9 @@ Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder
 | P2 keyboard in local co-op | 6 | 2 | Arrow keys | Right Ctrl | Right Shift |
 | XInput | View | Start | Either stick | RT / A | LT / B |
 
-Setup checks exact revisions and leaves the input files untouched. A recompressed disk or modified card may fail validation. If setup fails, select **Open log** and remove personal folder names before sharing it.
+Setup leaves the input files untouched. Both 8,388,608-byte and 8,650,752-byte cards are supported. Setup checks the A49 program, boot data and required files, allowing differences in unused space. The file size alone cannot identify the revision. The original disk image is still required.
+
+If a card fails validation, use the latest full installer and select **Open log**. Share only the error message, file size and SHA-256 checksum when reporting the issue. Keep the actual card, disk image and BIOS private.
 
 ## Under the hood
 

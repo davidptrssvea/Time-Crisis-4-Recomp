@@ -26,6 +26,7 @@ def test_profiles(root):
                 assert (home / env["TC4_UPDATE_NOTICE"]).resolve() == base / ".tc4-update-probe"
             assert (env['VPN3_VSYNC'], env['VPN3_AA'], env['VPN3_AF']) == ('1', 'fxaa', '16')
             assert env['TC4_GAME_LANGUAGE'] == 'en'
+            assert env['VPN3_WINDOW_MODE'] == '0'
             play.save_choices(prefs, {'game_language': 'ja'})
             settings = home / play.SETTINGS
             saved = settings.read_bytes()
@@ -37,6 +38,18 @@ def test_profiles(root):
             assert (env['VPN3_VSYNC'], env['VPN3_AA'], env['VPN3_AF']) == ('0', 'off', '4')
             assert settings.read_bytes() == before
             settings.write_bytes(saved)
+        for window_mode in ('0', '1', '2'):
+            home = base / 'local-play'
+            env = {}
+            play.apply_display(home, env, {"window_mode": window_mode})
+            assert env["VPN3_WINDOW_MODE"] == window_mode
+            play.save_choices(home / play.SETTINGS, {"sight": "off", "p2_sight": "off"})
+            _, env = play.profile(1, False, '', 'r', home=home)
+            assert env["VPN3_WINDOW_MODE"] == window_mode
+            assert env["VPN3_SIGHT"] == env["VPN3_P2_SIGHT"] == "off"
+        play.save_choices(home / play.SETTINGS, {"window_mode": "99"})
+        _, env = play.profile(1, False, '', '', home=home)
+        assert env["VPN3_WINDOW_MODE"] == "0"
         prefs.unlink()
         (base / 'local-play' / play.SETTINGS).write_text('resolution=4k\n')
         _, env = play.profile(1, False, '', '', home=base/'local-play')

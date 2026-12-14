@@ -15,29 +15,90 @@ def progress(n, message):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+# Verify only bytes used by the build. Allocation tables, timestamps and
+# spare sectors can change when a card is used in another environment.
+CARD_MODULES = [('IOMAN', 5624560, 12545, '2194e7d0eaefaea9d4e4c0c3d2e129cec08481c6c990df9e57048607847aa0d1'), ('FILEIO', 5655696, 20101, '0bd328a99cef842a904e8557e63faeb62583b402cd0bc4101e8f8e87b542c85b')]
+CARD_VARIANTS = [('PS2AC01', 274432, 16), ('PS2AC02', 273408, 4), ('PS2AC03', 276480, 1), ('boot.bin', 44032, 46904)]
+# Hash the four files together. Never mix the regional boot and card data.
+CARD_HASHES = {'187be3e652d71bd722f417ebc073de4b9de5a0a3e43362634f30b0e87ee003db': 'TSF1001', '9ed9a17ba1163b4aa0246c22e08fd1e3a0ea13cbf1b0d1e6c90e1e8ab71284ec': 'TSF1002'}
+
+
+def card_images(data):
+    if len(data) == 8388608:
+        yield data
+    elif len(data) == 8650752:
+        # 16,384 pages of 512 data bytes followed by 16 spare bytes.
+        yield b''.join(data[i:i+512] for i in range(0, len(data), 528))
+        # Also recognize tools that append spare data after the main image.
+        yield data[:8388608]
+
+
+def check_card(card, manifest):
+    game = card[277504:5179520]
+    if sha(game) != GAME_HASH:
+        return None, "TC4LOAD program or card layout"
+    for name, (offset, size, digest) in manifest.items():
+        if sha(card[offset:offset+size]) != digest:
+            return None, name
+    for name, offset, size, digest in CARD_MODULES:
+        if sha(card[offset:offset+size]) != digest:
+            return None, name
+    parts = b''.join(card[o:o+n] for _, o, n in CARD_VARIANTS)
+    revision = CARD_HASHES.get(sha(parts))
+    if not revision:
+        return None, "A49 boot or region files"
+    return (revision, card, game), None
+
+
+def select_card(candidates):
+    cards = sorted((p for p in candidates if p.suffix.lower() == ".ps2"),
+                   key=lambda p: p.name.casefold())
+    if not cards:
+        raise ValueError("No .ps2 card found. Extract the A49 card beside the .chd file.")
+    manifest = json.loads((BASE / "files.json").read_text())
+    selected = None
+    problem = None
+    for index, path in enumerate(cards, start=1):
+        try:
+            size = path.stat().st_size
+            if size not in (8388608, 8650752):
+                progress(12, f"Card {index} has an unsupported size ({size} bytes).")
+                continue
+            with path.open("rb") as f:
+                data = f.read(size + 1)
+            if len(data) != size:
+                raise OSError("Card changed while reading")
+        except OSError:
+            progress(12, f"Could not read card {index}. Close other apps using the file.")
+            problem = problem or "file access"
+            continue
+        print(f"Card {index} ({size} bytes), SHA-256 {sha(data)}", flush=True)
+        for card in card_images(data):
+            match, error = check_card(card, manifest)
+            if match:
+                progress(12, "Verified " + match[0] + " A49 game files")
+                if match[0] == "TSF1002":
+                    return match[1:]
+                selected = match[1:]
+                break
+            if not problem or error != "TC4LOAD program or card layout":
+                problem = error
+            if error != "TC4LOAD program or card layout":
+                break
+    if selected:
+        return selected
+    if not problem:
+        raise ValueError("Unsupported .ps2 size. Expected 8,388,608 or 8,650,752 bytes.")
+    if problem == "file access":
+        raise ValueError("Could not read the .ps2 file. Close apps using the card and retry.")
+    raise ValueError("A49 check failed (" + problem + "). Select Open log for the SHA-256.")
+
+
 def validate(folder, bios_path=None):
     if not folder.is_dir():
         raise ValueError("Choose the folder containing the CHD and A49 card.")
     candidates = [p for p in folder.iterdir() if p.is_file()]
-    cards = [p for p in candidates if p.suffix.lower()=='.ps2' and p.stat().st_size in (8388608,8650752)]
-    # Prefer the international card when both revisions are supplied.
-    # The in-game language remains selectable on either card.
-    selected = None
-    for p in sorted(cards, key=lambda path: path.name.casefold()):
-        data = p.read_bytes()
-        card = data if len(data)==8388608 else b''.join(data[i:i+512] for i in range(0,len(data),528))
-        game = card[277504:5179520]
-        if sha(game) != GAME_HASH:
-            continue
-        digest = sha(card)
-        if digest == 'f99419baa7ffa4b699dc2a53f9154516b9480d6697eb153eb200ac3f994d09cf':
-            selected = card, game
-            break
-        if digest == '4d43b76740955a4cb17b17edb6aacb7b9f7f455d16fec33878402a3718de1dd7':
-            selected = card, game
-    if selected is None:
-        raise ValueError("Select a folder with an original TSF1001 or TSF1002 A49 .ps2 card.")
-    card, game = selected
+    card, game = select_card(candidates)
     progress(13, "Checking the System 256 BIOS")
     options = [bios_path] if bios_path else [
         p for d in (folder, folder/'bios') if d.is_dir() for p in d.iterdir()
@@ -73,12 +134,12 @@ def materialize(card,game,bios,disk):
             raise ValueError("The A49 card does not match the supported revision ("+name+").")
         (mc/name).write_bytes(data)
     # These four files vary between the two A49 cards. Keep each card's own data.
-    for name,offset,size in [('PS2AC01',274432,16),('PS2AC02',273408,4),
-                            ('PS2AC03',276480,1),('boot.bin',44032,46904)]:
+    for name,offset,size in CARD_VARIANTS:
         (mc/name).write_bytes(card[offset:offset+size])
-    for name,src,offset,length in [('DAEMON',bios,1466800,9952), ('MCMANO',bios,923776,81733),
-                                  ('IOMAN',card,5624560,12545), ('FILEIO',card,5655696,20101)]:
-        (rom/name).write_bytes(src[offset:offset+length])
+    for name,offset,length in [('DAEMON',1466800,9952), ('MCMANO',923776,81733)]:
+        (rom/name).write_bytes(bios[offset:offset+length])
+    for name,offset,length,_ in CARD_MODULES:
+        (rom/name).write_bytes(card[offset:offset+length])
     tail=bios[611248:611248+89528]
     boot=bytearray(game+tail)
     struct.pack_into('<H',boot,44,5)

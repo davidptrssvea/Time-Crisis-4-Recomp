@@ -5,6 +5,63 @@
 #include <utility>
 #pragma comment(lib,"comctl32.lib")
 namespace {
+// Constrain only the Windows pointer. The gun's absolute reports still come
+// directly from WM_INPUT, including coordinates beyond the playable area.
+struct GunPointer {
+    HWND window = nullptr;
+    RECT bounds{};
+    bool owned = false, moving = false;
+    void release() {
+        RECT current{};
+        if (owned && GetClipCursor(&current) && EqualRect(&current, &bounds))
+            ClipCursor(nullptr);
+        owned = false;
+    }
+    static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
+        auto& self = *reinterpret_cast<GunPointer*>(data);
+        switch (msg) {
+        case WM_ENTERSIZEMOVE: self.moving = true; self.release(); break;
+        case WM_EXITSIZEMOVE: self.moving = false; break;
+        case WM_KILLFOCUS: case WM_CANCELMODE: case WM_WINDOWPOSCHANGING:
+            self.release(); break;
+        case WM_ACTIVATEAPP: if (!w) self.release(); break;
+        case WM_NCDESTROY:
+            self.release();
+            self.window = nullptr;
+            RemoveWindowSubclass(hwnd, proc, id);
+            break;
+        }
+        return DefSubclassProc(hwnd, msg, w, l);
+    }
+    void update(HWND hwnd, bool enabled) {
+        if (!enabled || !hwnd || hwnd != GetForegroundWindow() || IsIconic(hwnd) ||
+            !IsWindowVisible(hwnd) || moving) {
+            release();
+            return;
+        }
+        if (window != hwnd) {
+            release();
+            if (window) RemoveWindowSubclass(window, proc, 43);
+            window = nullptr;
+            if (!SetWindowSubclass(hwnd, proc, 43, reinterpret_cast<DWORD_PTR>(this))) return;
+            window = hwnd;
+        }
+        RECT r{};
+        if (!GetClientRect(hwnd, &r) || r.right < 2 || r.bottom < 2) {
+            release();
+            return;
+        }
+        MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&r), 2);
+        if (owned && EqualRect(&r, &bounds)) return;
+        release();
+        if (hwnd == GetForegroundWindow() && ClipCursor(&r)) {
+            bounds = r;
+            owned = true;
+        }
+    }
+};
+static GunPointer gunPointer;
+
 struct RawSeat {
     volatile LONG held, pressed, dx, dy, x, y, absolute, paired;
     void reset() {
@@ -180,6 +237,7 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
     auto& out=*result;
     out={};
     const HWND hwnd=static_cast<HWND>(handle);
+    gunPointer.update(hwnd, raw != 0 && !paused && testSeat < 0);
     if(!raw && receiver.enabled){
         receiver.enabled=false;
         if(receiver.window){

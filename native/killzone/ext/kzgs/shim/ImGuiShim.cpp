@@ -315,9 +315,16 @@ namespace
 	void DrawDisplay(KzgsPauseSettings& settings, float width)
 	{
 		ImGui::PushItemWidth(width);
+        if (std::getenv("TC4_LINK_LOCAL")) {
+            int tile = settings.windowMode == 2 ? 1 : 0;
+            if (ImGui::Combo("Window mode", &tile, "Borderless\0Windowed\0"))
+                settings.windowMode = tile ? 2 : 0;
+        } else {
+            ImGui::Combo("Window mode", &settings.windowMode, "Borderless\0Fullscreen\0Windowed\0");
+        }
 		ImGui::Combo("Resolution", &settings.resolution, "Original\0" "720p\0" "1080p\0" "4K\0");
 		ImGui::Combo("Aspect ratio", &settings.arcadeSafe, "4:3 Original\0" "16:9 Arcade Safe 2\0");
-        ImGui::TextDisabled("Resolution and aspect apply on resume.");
+        ImGui::TextDisabled("Display changes apply on resume.");
 		ImGui::Spacing();
 		ImGui::Combo("CRT preset", &settings.crt, [](void*, int index) { return vpn3::crtProfiles[index].label; },
 			nullptr, static_cast<int>(vpn3::crtProfiles.size()));
@@ -340,15 +347,20 @@ namespace
 	void DrawSightSettings(KzgsPauseSettings& settings, int seat)
 	{
 		int& style = seat == 0 ? settings.sight : settings.p2Sight;
-		const char* built_in = "Standard\0Blue Circle\0Red Square\0High Contrast\0";
-		const char* including_custom = "Standard\0Blue Circle\0Red Square\0High Contrast\0Custom PNG\0";
-		if (style == vpn3::CustomSight && !s_custom_sights[seat])
-			style = vpn3::HighContrastSight;
-		ImGui::Combo("Crosshair", &style, s_custom_sights[seat] ? including_custom : built_in);
-		ImGui::SliderInt("Size", &settings.sightSize[seat], 50, vpn3::maxSightSize, "%d%%");
-		ImGui::BeginDisabled(style == vpn3::CustomSight);
-		ImGui::SliderInt("Thickness", &settings.sightThickness[seat], 50, vpn3::maxSightThickness, "%d%%");
-		ImGui::EndDisabled();
+        // Keep Custom PNG at its existing index in saved settings.
+        const bool custom = s_custom_sights[seat] != nullptr;
+        if (style == vpn3::CustomSight && !custom)
+            style = vpn3::HighContrastSight;
+        int choice = !custom && style == vpn3::HiddenSight ? 4 : style;
+        if (ImGui::Combo("Crosshair", &choice, custom ?
+                "Standard\0Blue Circle\0Red Square\0High Contrast\0Custom PNG\0Off\0" :
+                "Standard\0Blue Circle\0Red Square\0High Contrast\0Off\0"))
+            style = !custom && choice == 4 ? int(vpn3::HiddenSight) : choice;
+        if (style == vpn3::HiddenSight || seat != 0) return;
+        ImGui::SliderInt("Size", &settings.sightSize[seat], 50, vpn3::maxSightSize, "%d%%");
+        ImGui::BeginDisabled(style == vpn3::CustomSight);
+        ImGui::SliderInt("Thickness", &settings.sightThickness[seat], 50, vpn3::maxSightThickness, "%d%%");
+        ImGui::EndDisabled();
 	}
 
     void DrawPlayerKeys(PauseFrame& frame, float width)
@@ -357,8 +369,8 @@ namespace
         auto& settings=frame.settings;
         const bool current=menu.editSecond==settings.secondCabinet;
         ImGui::PushItemWidth(width);
+        DrawSightSettings(settings, current ? 0 : 1);
         if(current) {
-            DrawSightSettings(settings,0);
             if(!std::getenv("TC4_LINK_INPUT"))
                 ImGui::Combo("Player input", &settings.playerMode,
                     "Automatic\0Mouse + keyboard\0Light gun (Raw Input)\0Single player (auto)\0Mouse (Raw Input)\0");
@@ -1080,7 +1092,7 @@ KzgsPauseAction kzgsPresentPauseMenu(KzgsPauseSettings& settings, KzgsPauseMenuS
 
 void kzgsSetArcadeCrosshair(int seat, int style, float x, float y, int size, int thickness)
 {
-	const uint64_t value = style < 0 ? 0u : (static_cast<uint64_t>(style + 1) << 32) |
+	const uint64_t value = (style < 0 || style == vpn3::HiddenSight) ? 0u : (static_cast<uint64_t>(style + 1) << 32) |
 		(static_cast<uint64_t>(size) << 40) | (static_cast<uint64_t>(thickness) << 49) |
 		(static_cast<uint64_t>(std::clamp(x, 0.0f, 1.0f) * 65535.0f) << 16) |
 		static_cast<uint64_t>(std::clamp(y, 0.0f, 1.0f) * 65535.0f);
