@@ -106,6 +106,14 @@ inline Point move_pad_aim(Point position, Point stick, double seconds, bool wide
             std::clamp(position.y + stick.y * movement, 0.045, 0.955)};
 }
 
+// Sensor deltas are integrated by timestamp in tc4link. Never apply the
+// analog stick dead zone or the render frame duration to them a second time.
+inline Point gyro_aim(Point p, double dx, double dy, bool reset, bool wide) {
+    if(reset)return {.5,.5};
+    return {std::clamp(p.x+dx*(wide?9./16.:3./4.),.045,.955),
+            std::clamp(p.y+dy,.045,.955)};
+}
+
 inline Aim sample_aim(Point logical_mouse, Point framebuffer_per_logical_pixel,
                       Viewport view, double reload_inset = 0.01, Point curvature = {}, Point shot_offset = {}) {
     const Point cursor{logical_mouse.x * framebuffer_per_logical_pixel.x,

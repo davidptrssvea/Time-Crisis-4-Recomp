@@ -87,14 +87,14 @@
                     d.active=(rawMode || dedicatedPad)?device.active:focused;
                     d.source=rawMode==1?"Raw Input  /  Light gun":rawMode?"Raw Input  /  Mouse":
                         mode=='k'?(device.connected?"Keyboard + XInput":"Keyboard"):
-                        dedicatedPad?"XInput":testPad?"Gamepad":"Mouse + keyboard";
+                        dedicatedPad?(device.motion?"Gamepad + gyro":"Gamepad"):testPad?"Gamepad":"Mouse + keyboard";
                     d.setup=device.setup!=0;
                     d.status=device.setup<0?"Raw Input unavailable":
                         device.setup==1?"Pair P1 with left click":device.setup==2?"Pair P2 with left click":
                         !d.active?(rawMode?"Waiting for device":dedicatedPad?"Check controller or focus":"Focus this window"):"Live";
                     vpn3::Point p{mouse.x,mouse.y},offset{};
                     if(dedicatedPad || testPad){
-                        seat.point=vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide);
+                        seat.point=vpn3::gyro_aim(vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide),device.turnX,device.turnY,device.center,d.wide);
                         p={view.x+seat.point.x*view.width,view.y+seat.point.y*view.height};
                     }else{
                         if(rawMode)p={device.x*sw,device.y*sh};

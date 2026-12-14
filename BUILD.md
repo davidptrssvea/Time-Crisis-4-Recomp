@@ -4,15 +4,17 @@ This archive contains the native host, local and LAN transport, rendering and au
 
 ## Git checkout or source archive
 
-For an offline build of v0.1.4, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.1.4/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
+For an offline build of v0.2.0, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.2.0/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
 
 A Git checkout and GitHub's automatic source archives omit the large toolchain bundle. Copy only `dependencies/windows.zip` from the full source release into the same relative location before running `verify_source.py`. Keep that inner ZIP intact. Use the checksum in SOURCE-SHA256.txt to verify the bundle.
 
 ## Build tools
 
 - Use an x64 Windows PC with Visual Studio 2022 Build Tools, MSVC v143, the Windows SDK and the .NET Framework 4.x C# compiler. Include the Desktop development with C++ workload.
-- Use Python 3.11 or newer. The packaging scripts use only the standard library.
+- Use Python 3.12 or newer, CMake and Ninja. Put all three on PATH. The packaging scripts use only the standard library.
 - Extract the archive to a short, writable folder such as C:\TC4-src. Use an x64 Native Tools Command Prompt. Keep all subdirectories intact.
+
+The build checks and extracts the included [SDL 3.4.22 sources](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) from `dependencies/SDL3-3.4.22.tar.gz`. The gamepad and sensor backend is linked statically into tc4link.dll. The SDL license is in `installer/notices-review/SDL3.txt`. Players do not need the development tools.
 
 ## Create the installer
 
@@ -54,6 +56,14 @@ The English launcher saves game_language in system256/link-controls.ini. Both lo
 To test an A49 memory card locally without running the build, use `python -B installer/test_card.py "path-to-your-card.ps2"`. You can also pass the original tsf1002-na-a.ic002 or tsf1001-na-a.ic002 file. Mutation tests operate in memory. No game files are included in the repository.
 
 Run test_defaults.py as shown above to check both players, the language choice, fresh profiles, older profiles and explicit overrides without using any arcade files.
+
+## Virtual gyro test
+
+After building the host, run the following in the same x64 tools prompt, from the source root. The test runs in a fresh temporary directory and creates two virtual SDL gamepads. It checks calibration, saving, movement rejection, button routing, recentering, loss of focus and disconnection without game files.
+
+```bat
+python -B system256/tc4-link/test_gyro.py
+```
 
 ## Publishing a runtime update
 

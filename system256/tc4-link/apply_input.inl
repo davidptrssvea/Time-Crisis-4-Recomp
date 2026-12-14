@@ -20,7 +20,7 @@
                 padOwnsPlayerOne=dedicatedPad;
                 if(dedicatedPad){
                     static vpn3::Point cursor{.5,.5};
-                    cursor=vpn3::move_pad_aim(cursor,{device.x,device.y},seconds,tc4wide::wideOutput());
+                    cursor=vpn3::gyro_aim(vpn3::move_pad_aim(cursor,{device.x,device.y},seconds,tc4wide::wideOutput()),device.turnX,device.turnY,device.center,tc4wide::wideOutput());
                     pointers[0]={viewport.x+cursor.x*viewport.width,viewport.y+cursor.y*viewport.height};
                 }
                 shoot[0]=(device.pressed&1)!=0;

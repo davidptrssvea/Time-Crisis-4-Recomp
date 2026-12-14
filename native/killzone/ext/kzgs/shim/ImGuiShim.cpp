@@ -9,6 +9,7 @@
 #include "GS/Renderers/Common/GSDevice.h"
 #include "kzgs_internal.h"
 #include "tc4_pause.h"
+#include "../../../../../system256/tc4-link/gyro_api.h"
 #include "kzgs_vpn3_lightgun_frame.h"
 #include "tc4_crt.h"
 
@@ -424,6 +425,46 @@ namespace
                 ImGui::EndTabItem();
             }
         }
+        if(gamepad && ImGui::BeginTabItem("Gyro aim")){
+            if(frame.menu.chapterLinked)menu.editSecond=frame.settings.secondCabinet;
+            if(!frame.menu.chapterLinked){
+                if(ImGui::RadioButton("Player 1",!menu.editSecond))menu.editSecond=false;
+                ImGui::SameLine();
+                if(ImGui::RadioButton("Player 2",menu.editSecond))menu.editSecond=true;
+            }
+            int player=menu.editSecond;
+            TC4Gyro g;
+            tc4gyro(player,GyroRead,&g);
+            bool on=g.enabled;
+            bool changed=ImGui::Checkbox("Gyro aim + stick",&on);
+            g.enabled=on;
+            ImGui::SameLine();
+            ImGui::TextDisabled("P%d   /   %s",player+1,g.saveFailed?"Save failed":g.calibrated?"Calibrated":"Input Test to calibrate");
+            ImGui::PushItemWidth(width);
+            changed|=ImGui::SliderInt("Sensitivity",&g.sensitivity,25,300,"%d%%",ImGuiSliderFlags_AlwaysClamp);
+            changed|=ImGui::Combo("Grip",&g.hold,"Two hands\0Right hand up\0Left hand up\0");
+            const auto& map=player?frame.settings.p2Buttons:frame.settings.p1Buttons;
+            unsigned taken=0;
+            for(int i=0;i<vpn3::PadActionCount;i++)taken|=vpn3::padActionMask(map,vpn3::PadAction(i));
+            if(ImGui::BeginCombo("Recenter",g.center?vpn3::padButtonNames[g.center]:"Off")){
+                for(int button=0;button<vpn3::padButtonCount;button++){
+                    if(button==14 || (taken & (1u<<button)))continue;
+                    if(ImGui::Selectable(button?vpn3::padButtonNames[button]:"Off",g.center==button)){
+                        g.center=button;changed=true;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopItemWidth();
+            if(changed)tc4gyro(player,GyroConfigure,&g);
+            if(g.center && (taken&(1u<<g.center)))ImGui::TextWrapped("Recenter shares a button. Pick a free button.");
+            if(ImGui::Button("Open Input Test",ImVec2(width,0))){
+                frame.menu.testLayout=frame.menu.chapterLinked?0:2;
+                frame.menu.inputTest=true;
+            }
+            ImGui::TextWrapped("Choose a gamepad in the launcher. In Input Test press F5 for P1 or F6 for P2, then keep the controller still until calibrated.");
+            ImGui::EndTabItem();
+        }
         if(!gamepad && ImGui::BeginTabItem("Mouse Calibration"))
 		{
 			ImGui::Text("Player %d  /  Mouse and Raw Input",frame.settings.secondCabinet ? 2 : 1);
@@ -544,6 +585,37 @@ namespace
                 draw->AddLine({p.x,p.y+sign*9*s},{p.x,p.y+sign*21*s},c,1.2f*s);
             }
         }
+        auto gyroCard=[&](int player,float x0,float x1){
+            TC4Gyro g;
+            tc4gyro(player,GyroRead,&g);
+            const auto tint=player?IM_COL32(255,132,147,255):IM_COL32(85,203,255,255);
+            const float m=(x0+x1)*.5f;
+            const float y=H-200;
+            draw->AddRectFilled(at(x0,y),at(x1,y+54),panel,6*s);
+            draw->AddRectFilled(at(x0+3,y+8),at(x0+6,y+46),tint,2*s);
+            char description[180];
+            std::snprintf(description,sizeof(description),"P%d   GYRO  %s    /    %s",player+1,
+                g.enabled?"ON":"OFF",*g.name?g.name:"No controller");
+            label(x0+14,y+6,16,tint,description,0,x1-x0-25);
+            char action[128];
+            std::snprintf(action,sizeof(action),"%s  or  L3    Calibrate and enable",player?"F6":"F5");
+            const char* message=action;
+            ImU32 color=white;
+            if(g.saveFailed){message="Save failed. Check folder permissions.";color=gold;}
+            else if(!g.sensor){message="No motion sensor detected";color=dim;}
+            else if(g.status==GyroWaiting){message="Put the controller down";color=gold;}
+            else if(g.status==GyroSampling){
+                message="Hold still…";color=gold;
+                draw->AddRectFilled(at(m,y+34),at(m+(x1-m-15)*g.progress*.01f,y+39),teal,2*s);
+            }else if(g.status==GyroMoving || g.status==GyroLost){
+                message=g.status==GyroMoving?"Movement detected. Press L3 to retry.":"No samples. Press L3 to retry.";
+                color=gold;
+            }else if(g.status==GyroReady){
+                std::snprintf(action,sizeof(action),"Calibrated    /    %s or L3 to repeat",player?"F6":"F5");
+                color=teal;
+            }
+            label(x0+14,y+29,15,color,message,0,x1-x0-26);
+        };
         if(frame.input.secondTest){
             const auto& p2=*frame.input.secondTest;
             const float half=W*.5f, bottom=H-136;
@@ -608,7 +680,9 @@ namespace
                 draw->AddRectFilled(at(half-147,92),at(half+147,129),panel,6*s);
                 label(half,100,20,gold,d.setup?d.status:p2.status,.5f);
             }
-            label(half,bottom-24,15,dim,"Green dot   Aim       Colored ring   Last shot",.5f);
+            if(d.showPad)gyroCard(0,12,half-4);
+            if(p2.showPad)gyroCard(1,half+4,W-12);
+            if(!d.showPad && !p2.showPad)label(half,bottom-24,15,dim,"Green dot   Aim       Colored ring   Last shot",.5f);
             draw->PopClipRect();
             DrawArcadeCrosshairs();
             auto* fg=ImGui::GetForegroundDrawList();
@@ -639,6 +713,7 @@ namespace
         label(W-26,21,17,white,"Esc   Back to pause",1);
         label(W-26,48,15,dim,d.showPad?"or hold pad Pause  1.2 s":"Test only",1);
         if(d.exitProgress>0)draw->AddRectFilled(at(W-195,70),at(W-195+d.exitProgress*169,73),teal);
+        if(d.showPad)gyroCard(settings.secondCabinet,W*.5f-182,W*.5f+182);
         const float bottom=H-140;
         draw->AddRectFilled(at(12,bottom),at(W-12,H-12),panel,8*s);
         constexpr const char* names[]={"Shoot","Pedal","Coin","Start","Pause","Fullscreen","Screenshot"};
@@ -849,7 +924,7 @@ namespace
                     }
                 };
                 option(1,"P1 mouse   +   P2 keyboard or gamepad");
-                option(2,"Two XInput gamepads");
+                option(2,"Two gamepads   /   Gyro calibration");
                 option(3,"Two light guns   /   Raw Input");
                 option(4,"Two mice   /   Raw Input");
                 ImGui::Spacing();

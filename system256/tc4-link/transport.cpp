@@ -130,6 +130,7 @@ extern "C" __declspec(dllexport) int tc4link(unsigned char* ram,unsigned fn,unsi
 
 #define TC4_INPUT_IMPL
 #include "input_api.h"
+#include "gyro_backend.inl"
 #include "cabinet_input.inl"
 
 #include "chapter.inl"

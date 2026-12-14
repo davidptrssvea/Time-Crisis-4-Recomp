@@ -21,7 +21,7 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 | --- | --- |
 | Two light guns | Choose **Two light guns (Raw Input)**. Pair P1 first, then P2. Calibrate each window separately in absolute mouse mode. |
 | Two mice | Raw Input keeps each mouse paired with its own player. |
-| Two XInput controllers | Use either stick to aim. RT or A fires, LT or B controls the pedal. |
+| Two gamepads | Use either stick to aim. RT or A fires, LT or B controls the pedal. |
 | One mouse | P1 takes the mouse. P2 can use a controller or the keyboard. |
 
 **Playing with light guns?** Choose **Light gun (Raw Input)** in Solo or **Two light guns (Raw Input)** for local co-op. During Raw Input play the Windows pointer stays inside the focused game window, so a mouse-button pedal is less likely to click the desktop when you aim past the edge. Pause or switch windows to release the pointer. To hide the aiming overlay, choose **Esc → Controls → Player 1 or Player 2 → Crosshair → Off**.
@@ -29,6 +29,19 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
 **At the mode select screen**, choose Link Play on the **right for P1** and on the **left for P2**. On LAN, both PCs need the same build and the host picks the starting chapter.
+
+## Gyro aim for both players
+
+Use the stick to sweep across the screen and tilt the controller for small adjustments. Gyro starts off. You can set up both players from Solo before a co-op session.
+
+1. Choose **Gamepad (stick / gyro)** in the launcher, or **Two gamepads (stick / gyro)** for local co-op.
+2. Press **Esc → Input Test**. In Solo, choose **Two gamepads / Gyro calibration**. Check the controller name on each side.
+3. Put the pad on a steady surface. Press **F5** for P1 or **F6** for P2. You can also click **L3** on the pad you want to calibrate. Leave it still until **Calibrated** appears. This enables gyro and saves the measured drift for that player. If the pad moves, retry. Your previous calibration stays intact.
+4. Hold the pad in your usual playing position and click **R3** to recenter. Under **Esc → Gamepad → Gyro aim**, adjust sensitivity, change the grip for one-handed play, remap recenter or switch gyro off. In a linked game, use each player's own window.
+
+Gyro is relative. Recenter whenever your comfortable position changes. If you see **No motion sensor detected**, check that Windows exposes the original controller to the game. An XInput-only device or a controller presented as a virtual Xbox pad cannot supply gyro data. Try connecting directly and closing remapping software. If you switch controllers or their order, check the names and recalibrate. The two profiles live in `system256/gyro-p1.ini` and `system256/gyro-p2.ini`.
+
+The game includes SDL3. No separate driver package or motion server is bundled or required by the game. This release was tested with two virtual motion controllers. Physical controller compatibility still needs confirmation.
 
 ## Go wide without giving away the ambush
 
@@ -78,7 +91,7 @@ Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder
 | --- | --- | --- | --- | --- | --- |
 | P1 mouse | 5 | Enter | Mouse | Left click | Right click |
 | P2 keyboard in local co-op | 6 | 2 | Arrow keys | Right Ctrl | Right Shift |
-| XInput | View | Start | Either stick | RT / A | LT / B |
+| Gamepad | View | Start | Stick or gyro | RT / A | LT / B |
 
 Setup leaves the input files untouched. Both 8,388,608-byte and 8,650,752-byte cards are supported. Setup verifies the A49 program and required files. It checks known boot and region data or an exact match to the [catalogued card image](https://github.com/mamedev/mame/blob/master/src/mame/namco/namcops2.cpp#L1140-L1159). The file size alone cannot identify the revision. The original disk image is still required.
 

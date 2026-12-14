@@ -30,6 +30,24 @@ def execute(command,label):
     if r.returncode:
         print(log.read_text(errors='replace')[-1300:],flush=True)
         raise RuntimeError(f'{label} failed, see {log}')
+# SDL is a static build dependency. Users install and update the same runtime files.
+import tarfile
+archive = Path('dependencies/SDL3-3.4.22.tar.gz')
+if not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest() != '60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427':
+    raise SystemExit('Missing or incorrect SDL3 source archive. See BUILD.md.')
+if not shutil.which('cmake') or not shutil.which('ninja'):
+    raise SystemExit('Building SDL3 requires CMake and Ninja. See BUILD.md.')
+sdl = out/'SDL3-3.4.22'
+if not (sdl/'.extracted').exists():
+    with tarfile.open(archive) as package:
+        package.extractall(out, filter='data')
+    (sdl/'.extracted').touch()
+options = '-DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_AUDIO=OFF -DSDL_VIDEO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_DIALOG=OFF -DSDL_HAPTIC=OFF -DSDL_POWER=OFF -DSDL_TRAY=OFF -DSDL_OPENGL=OFF -DSDL_VULKAN=OFF -DSDL_JOYSTICK=ON -DSDL_HIDAPI=ON -DSDL_SENSOR=ON -DCMAKE_BUILD_TYPE=Release'.split()
+execute(['cmake','-S',str(sdl),'-B','out/sdln','-G','Ninja',*options],'sdl-config')
+execute(['cmake','--build','out/sdln','--target','SDL3-static','-j',str(max(1,args.j))],'sdl-build')
+for group, source, flags in jobs:
+    if group=='tc4link':
+        flags.append('/Iout/SDL3-3.4.22/include')
 pch={}
 def compile_one(j):
     group,source,flags=j
@@ -84,7 +102,8 @@ for g,objects in libs.items():
 execute(['rc.exe','/nologo','/i','installer','/fo','out/host-icon.res','installer/host-icon.rc'],'icon')
 def link(name,items):
     invoke('link',['/LTCG','/OUT:out/'+name,*items],name)
-link('tc4link.dll',['/DLL','/IMPLIB:out/tc4link.lib',*libs['tc4link'],'user32.lib','xinput.lib'])
+link('tc4link.dll',['/DLL','/IMPLIB:out/tc4link.lib',*libs['tc4link'], 'out/sdln/SDL3-static.lib',
+    *[n+'.lib' for n in 'kernel32 user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32 dinput8 xinput'.split()]])
 link('ps2_recomp.exe',[*libs['ps2_recomp'],*[f'out/{g}.lib' for g in ['ps2_recomp_lib','fmt','dwarf','rabbitizer']],
     *[n+'.lib' for n in 'kernel32 user32 gdi32 winspool shell32 ole32 oleaut32 uuid comdlg32 advapi32'.split()]])
 link('tc4load-system256-r14.exe',[*libs['host'],'out/host-icon.res',

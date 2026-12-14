@@ -13,9 +13,11 @@
 #include "runtime/vpn3_aim.h"
 #include "runtime/vpn3_aspect.h"
 #include "tc4_aim.h"
+#include "../../../tc4-link/gyro_api.h"
 
 struct TC4Input {
-    double x=0, y=0;
+    double x=0, y=0, turnX=0, turnY=0;
+    bool motion=false, center=false;
     unsigned held=0, pressed=0, physical=0, rawPressed=0;
     int setup=0;
     bool active=false, pointer=false, connected=false;
@@ -4798,7 +4800,7 @@ void PS2Runtime::run()
     vpn3::DesktopSight desktopSight;
     const char* inputMode=std::getenv("TC4_LINK_INPUT");
     const char mode=inputMode?*inputMode:0;
-    const bool dedicatedPad=mode=='1'||mode=='2'||mode=='k';
+    const bool fixedPad=mode=='1'||mode=='2'||mode=='k';
     const bool rawRequested=std::getenv("VPN3_RAW_MOUSE") || (hiddenProbe && std::getenv("VPN3_TEST_RAW_MOUSE"));
 #endif
     const uint64_t pauseTestTick = hiddenProbe
@@ -5167,7 +5169,8 @@ void PS2Runtime::run()
         const int rawMode=mode ? (mode=='r'?1:mode=='d'?2:0) :
             pauseSettings.playerMode==vpn3::TwoLightGuns?1:
             rawRequested || pauseSettings.playerMode==vpn3::RawRelative?2:0;
-        const bool autoPad=!mode && !rawMode && pauseSettings.playerMode!=vpn3::MouseAndController;
+        bool dedicatedPad=fixedPad;
+        bool autoPad=!mode && !rawMode && pauseSettings.playerMode!=vpn3::MouseAndController;
         unsigned masks[vpn3::PadActionCount]{}, assigned=0;
         for(int i=0;i<vpn3::PadActionCount;++i){
             masks[i]=vpn3::padActionMask(pauseSettings.activePad(),static_cast<vpn3::PadAction>(i));
@@ -5179,6 +5182,7 @@ void PS2Runtime::run()
             if(autoPad)vpn3::refreshCabinetPads(pads);
             else pads={};
             tc4poll(GetWindowHandle(),rawMode,testing?2:int(pauseMenu),pauseSettings.bindings.data(),masks,&device);
+            if(autoPad && device.motion){dedicatedPad=true;autoPad=false;}
             if(flushPeerInput)continue;
         }
         const unsigned rawPresses=device.rawPressed;
@@ -5282,14 +5286,14 @@ void PS2Runtime::run()
                     d.active=(rawMode || dedicatedPad)?device.active:focused;
                     d.source=rawMode==1?"Raw Input  /  Light gun":rawMode?"Raw Input  /  Mouse":
                         mode=='k'?(device.connected?"Keyboard + XInput":"Keyboard"):
-                        dedicatedPad?"XInput":testPad?"Gamepad":"Mouse + keyboard";
+                        dedicatedPad?(device.motion?"Gamepad + gyro":"Gamepad"):testPad?"Gamepad":"Mouse + keyboard";
                     d.setup=device.setup!=0;
                     d.status=device.setup<0?"Raw Input unavailable":
                         device.setup==1?"Pair P1 with left click":device.setup==2?"Pair P2 with left click":
                         !d.active?(rawMode?"Waiting for device":dedicatedPad?"Check controller or focus":"Focus this window"):"Live";
                     vpn3::Point p{mouse.x,mouse.y},offset{};
                     if(dedicatedPad || testPad){
-                        seat.point=vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide);
+                        seat.point=vpn3::gyro_aim(vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide),device.turnX,device.turnY,device.center,d.wide);
                         p={view.x+seat.point.x*view.width,view.y+seat.point.y*view.height};
                     }else{
                         if(rawMode)p={device.x*sw,device.y*sh};
@@ -5810,7 +5814,7 @@ void PS2Runtime::run()
                 padOwnsPlayerOne=dedicatedPad;
                 if(dedicatedPad){
                     static vpn3::Point cursor{.5,.5};
-                    cursor=vpn3::move_pad_aim(cursor,{device.x,device.y},seconds,tc4wide::wideOutput());
+                    cursor=vpn3::gyro_aim(vpn3::move_pad_aim(cursor,{device.x,device.y},seconds,tc4wide::wideOutput()),device.turnX,device.turnY,device.center,tc4wide::wideOutput());
                     pointers[0]={viewport.x+cursor.x*viewport.width,viewport.y+cursor.y*viewport.height};
                 }
                 shoot[0]=(device.pressed&1)!=0;
@@ -5961,6 +5965,7 @@ void PS2Runtime::run()
     }
     ps2Vif1WorkerShutdown();
 #ifdef PS2X_HAVE_KZGS
+    tc4gyro(0,GyroStop,nullptr);
     ps2x::hardware_gs::close();
 #endif
 

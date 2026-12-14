@@ -191,17 +191,17 @@ class Launcher:
         self.chapter.current(0)
         if m=="solo":
             self.network.pack_forget()
-            self.pad["values"] = ("Use saved solo controls", "XInput gamepad", "Light gun (Raw Input)", "Mouse (Raw Input)")
+            self.pad["values"] = ("Use saved solo controls", "Gamepad (stick / gyro)", "Light gun (Raw Input)", "Mouse (Raw Input)")
         elif local:
             self.network.pack_forget()
             self.pad["values"] = (
                 "P1 mouse   +   P2 gamepad or keyboard",
-                "Two XInput gamepads",
+                "Two gamepads (stick / gyro)",
                 "Two light guns (Raw Input)",
                 "Two mice (Raw Input)",
             )
         else:
-            self.pad["values"] = ("Mouse and keyboard", "XInput gamepad", "Light gun (Raw Input)", "Mouse (Raw Input)")
+            self.pad["values"] = ("Mouse and keyboard", "Gamepad (stick / gyro)", "Light gun (Raw Input)", "Mouse (Raw Input)")
             self.network.pack(before=self.how, fill="x", pady=(0, 5))
             self.host_label.configure(text="My IPv4 address" if host else "Host IPv4 address")
             self.ip.set(self.last_host if host else self.last_other)

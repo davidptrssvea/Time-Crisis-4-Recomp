@@ -223,6 +223,66 @@ void readActions(const int* keys,unsigned held,unsigned pressed,TC4Input& out){
 }
 }
 namespace {
+// Resolve the controller from the input layout, not the LAN role. The
+// joining PC and the second player in a mouse/pad pair both use pad 0.
+static bool sampleMotion(char mode,int index,int testSeat,int paused,bool focused,
+                         XINPUT_GAMEPAD& gamepad,TC4Input& out){
+    auto& h=motion::hub();
+    auto& seat=h.seats[index];
+    auto& v=seat.config.view;
+    bool testing=paused==2;
+    const int slot=mode=='2'?1:0;
+    bool paired=testSeat>=0 || std::getenv("TC4_LINK_LOCAL");
+    if(paired && testSeat<0 && seat.previous>=0 && seat.previous!=1 && !paused)
+        h.seats[1-index].load(1-index); // local peer may have just calibrated
+    bool need=v.enabled || testing || (paired && h.seats[1-index].config.view.enabled);
+    if(!need && !h.active)return false;
+    if(!h.open())return false;
+    Uint64 now=SDL_GetTicks();
+    const int phase=!focused || paused==1 ? 0 : testing ? 2 : 1;
+    const bool reset=seat.previous!=phase || seat.slot!=slot;
+    if(reset){
+        seat.previous=phase;
+        seat.slot=slot;
+        seat.center=false;
+        if(seat.calibrating())v.status=GyroIdle;
+        for(auto& other:h.seats)if(&other!=&seat && other.slot==slot)other.slot=-1;
+    }
+    h.pump(now);
+    auto& d=h.pads[slot];
+    if(reset || !phase || !need){d.dx=d.dy=0;d.last=0;}
+    v.sensor=d.sensor && d.pad;
+    if(seat.lastId!=d.id){
+        v.status=seat.calibrating()?GyroLost:GyroIdle;
+        v.calibrated=d.id && d.identity==seat.config.identity;
+        seat.lastId=d.id;
+        seat.buttons=0;seat.center=false;
+        const char* name=d.pad?SDL_GetGamepadName(d.pad):nullptr;
+        SDL_strlcpy(v.name,name?name:"",sizeof(v.name));
+    }
+    if(seat.calibrating() && (now-seat.lastSample>900 || now-seat.begin>6000))v.status=GyroLost;
+    // A linked pair shares keyboard focus. Route the shortcut to its seat,
+    // including when the other window is in the foreground.
+    const bool key=testing && focused && (GetAsyncKeyState(VK_F5+index)&0x8000);
+    const bool shortcut=key && !seat.keyDown;
+    seat.keyDown=key;
+    if(!need || !d.pad || !focused)return false;
+    if(!d.sensor && !paired && !mode)return false;
+    gamepad=motion::translate(d.pad);
+    const auto held=physicalButtons(gamepad);
+    const auto pressed=held&~seat.buttons;
+    seat.buttons=held;
+    if(testing && v.sensor && (shortcut || (!reset && (pressed&(1u<<16)))))seat.calibrate(now);
+    out.motion=v.sensor && v.enabled;
+    if(out.motion && phase && !seat.calibrating()){
+        out.turnX=d.dx;out.turnY=d.dy;
+        out.center=seat.center || (v.center && (pressed&(1u<<v.center)));
+        seat.center=false;
+    }
+    d.dx=d.dy=0;
+    return true;
+}
+
 struct PollHistory {
     unsigned previous=0;
     double x=.5,y=.5;
@@ -247,9 +307,13 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
             receiver.window=nullptr;
         }
     }
-    if(!raw && (!mode || mode=='m')){previous=0;return;}
+    if(!raw && mode=='m'){previous=0;return;}
     bool focused=inSession();
     auto& link=session();
+    XINPUT_GAMEPAD motionPad{};
+    const int player=testSeat>=0?testSeat:int(link.role);
+    bool fromSDL=!raw && sampleMotion(mode,player,testSeat,paused,focused,motionPad,out);
+    if(!raw && !mode && (!fromSDL || !out.motion)){previous=0;return;}
     if(raw){
         receiver.init(hwnd,raw==1,testSeat>=0);
         receiver.paused=paused==1 || (!paused && link.rx && link.rx->ready>=2);
@@ -297,8 +361,8 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
             out.active=true;
         }
         XINPUT_STATE state{};
-        if(XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS){
-            padSample(state.Gamepad,masks,out);
+        if(fromSDL || XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS){
+            padSample(fromSDL?motionPad:state.Gamepad,masks,out);
             out.active=true;
         }
     }
