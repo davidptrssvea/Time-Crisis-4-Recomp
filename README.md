@@ -23,7 +23,7 @@ Press **5** for a credit, then **Enter** to start. Press **Esc** for settings. B
 
 ## Updates
 
-Setup and the launcher check [GitHub Releases](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases) in the background when opened. You can install and play offline. The check requests public release information. It does not send game files, paths or settings. Use **Check for updates** to retry.
+Setup and the launcher check [GitHub Releases](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases) in the background when opened. You can install and play offline. The check requests public release information. It does not send game files, paths or settings. A green **Up to date / Check again** button confirms a successful check. Select it to check again. If the check fails, use **Check for updates** to retry.
 
 - **New installation** — If Setup offers a newer version, select **Download** and choose a new file name. Once verified, close the old setup and run the saved file. **Install** always installs the version shown in the current window.
 - **Existing installation** — Open **Play Time Crisis 4.exe**. If an update is available, the launcher shows the version and the game displays a brief notice at startup. End your game session, select **Update available** and confirm. The launcher verifies the download, replaces the runtime files and restarts. Your data and settings stay in place.

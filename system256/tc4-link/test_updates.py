@@ -5,7 +5,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from unittest import TestCase, main
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import updates
 
 
@@ -21,6 +21,25 @@ def fixture(version, extra=None):
         if extra:
             archive.writestr(extra, "unexpected")
     return data.getvalue()
+
+
+class UpdateStatusTests(TestCase):
+    def test_check_result(self):
+        bar = updates.UpdateBar.__new__(updates.UpdateBar)
+        bar.button = Mock()
+        bar.marker = Mock()
+        bar.results = updates.queue.Queue()
+        bar.installing = False
+        for offer, error, expected in (
+                (None, None, "Up to date   /   Check again"),
+                (None, "Offline", "Check for updates"),
+                ("0.1.2", None, "Update available   /   v0.1.2")):
+            bar.results.put((offer, error))
+            bar.finish(False)
+            args = bar.button.configure.call_args.kwargs
+            self.assertEqual(args["text"], expected)
+            self.assertEqual(args["state"], "normal")
+        bar.marker.touch.assert_called_once()
 
 
 class PatchTests(TestCase):

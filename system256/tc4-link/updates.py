@@ -143,9 +143,14 @@ class UpdateBar:
         self.refresh()
         self.root.after(100, lambda: self.start(False))
 
-    def refresh(self):
-        self.button.configure(state="normal", bg="#bd3146" if self.offer else "#25344c",
-                              text="Update available   /   v"+self.offer if self.offer else "Check for updates")
+    def refresh(self, current=False):
+        if self.offer:
+            text, color = "Update available   /   v" + self.offer, "#bd3146"
+        elif current:
+            text, color = "Up to date   /   Check again", "#11634f"
+        else:
+            text, color = "Check for updates", "#25344c"
+        self.button.configure(state="normal", bg=color, text=text)
 
     def click(self):
         from tkinter import messagebox
@@ -206,6 +211,6 @@ class UpdateBar:
                 pass
         else:
             remove_notice(self.marker)
-        self.refresh()
-        if manual and not offer:
-            messagebox.showinfo("Time Crisis 4", error or "You have the latest version.", parent=self.root)
+        self.refresh(current=not offer and not error)
+        if manual and error:
+            messagebox.showinfo("Time Crisis 4", error, parent=self.root)
