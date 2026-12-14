@@ -1,5 +1,6 @@
 """Build the user's private installation. No files are modified in the input folder."""
 from pathlib import Path
+import zlib
 import hashlib, json, os, shutil, struct, subprocess as sp, sys, zipfile
 
 BASE = Path(__file__).resolve().parent
@@ -23,6 +24,20 @@ CARD_VARIANTS = [('PS2AC01', 274432, 16), ('PS2AC02', 273408, 4), ('PS2AC03', 27
 CARD_HASHES = {'187be3e652d71bd722f417ebc073de4b9de5a0a3e43362634f30b0e87ee003db': 'TSF1001', '9ed9a17ba1163b4aa0246c22e08fd1e3a0ea13cbf1b0d1e6c90e1e8ab71284ec': 'TSF1002'}
 
 
+# MAME timecrs4 / timecrs4j, src/mame/namco/namcops2.cpp.
+# Identify the entire catalogued image, never an arbitrary set of region
+# bytes. The two sets use different layouts. The SHA-256 checks on TC4LOAD,
+# the common files and both modules must pass before this path is reached.
+MAME_MAIN = (0x406183a4, "dd6afaa4808254b277c5969d071f1dd0019633a0")
+MAME_FULL = (0xe115a2ae, "73cbb166d105809e9454e77e386c5c9b4010719c")
+CARD_NAMES = ("tsf1002-na-a.ic002", "tsf1001-na-a.ic002")
+REGION_ERROR = "A49 boot or region files"
+
+
+def catalog_id(data):
+    return zlib.crc32(data), hashlib.sha1(data, usedforsecurity=False).hexdigest()
+
+
 def card_images(data):
     if len(data) == 8388608:
         yield data
@@ -33,7 +48,7 @@ def card_images(data):
         yield data[:8388608]
 
 
-def check_card(card, manifest):
+def check_card(card, manifest, original=None):
     game = card[277504:5179520]
     if sha(game) != GAME_HASH:
         return None, "TC4LOAD program or card layout"
@@ -46,15 +61,26 @@ def check_card(card, manifest):
     parts = b''.join(card[o:o+n] for _, o, n in CARD_VARIANTS)
     revision = CARD_HASHES.get(sha(parts))
     if not revision:
-        return None, "A49 boot or region files"
+        # The World dump catalogs the 8 MiB data separately. Spare bytes
+        # are discarded by card_images and never installed. The Japanese
+        # dump is catalogued as one complete 0x840000-byte image.
+        if len(card) == 8388608 and catalog_id(card) == MAME_MAIN:
+            revision = "TSF1002 (MAME World)"
+        elif (original is not None and len(original) == 8650752
+              and catalog_id(original) == MAME_FULL
+              and card in card_images(original)):
+            revision = "TSF1001 (MAME Japan)"
+        else:
+            return None, REGION_ERROR
     return (revision, card, game), None
 
 
 def select_card(candidates):
-    cards = sorted((p for p in candidates if p.suffix.lower() == ".ps2"),
+    cards = sorted((p for p in candidates if p.suffix.lower() == ".ps2"
+                    or p.name.lower() in CARD_NAMES),
                    key=lambda p: p.name.casefold())
     if not cards:
-        raise ValueError("No .ps2 card found. Extract the A49 card beside the .chd file.")
+        raise ValueError("Extract the A49 .ps2 or supported .ic002 card beside the .chd file.")
     manifest = json.loads((BASE / "files.json").read_text())
     selected = None
     problem = None
@@ -73,11 +99,11 @@ def select_card(candidates):
             problem = problem or "file access"
             continue
         print(f"Card {index} ({size} bytes), SHA-256 {sha(data)}", flush=True)
-        for card in card_images(data):
-            match, error = check_card(card, manifest)
+        for layout, card in enumerate(card_images(data)):
+            match, error = check_card(card, manifest, data)
             if match:
-                progress(12, "Verified " + match[0] + " A49 game files")
-                if match[0] == "TSF1002":
+                progress(12, f"Card {index} verified, {match[0]} A49 game files")
+                if match[0].startswith("TSF1002"):
                     return match[1:]
                 selected = match[1:]
                 break
@@ -85,12 +111,20 @@ def select_card(candidates):
                 problem = error
             if error != "TC4LOAD program or card layout":
                 break
+        if not match:
+            print(f"Card {index} failed at {error}", flush=True)
+            if error == REGION_ERROR:
+                kind = "512+16" if size == 8650752 and layout == 0 else "512"
+                print(f"Card {index} layout {kind}, data SHA-1 {catalog_id(card)[1]}, "
+                      f"file SHA-1 {catalog_id(data)[1]}", flush=True)
+                for name, offset, length in CARD_VARIANTS:
+                    print(f"Card {index} {name} SHA-256 {sha(card[offset:offset+length])}", flush=True)
     if selected:
         return selected
     if not problem:
-        raise ValueError("Unsupported .ps2 size. Expected 8,388,608 or 8,650,752 bytes.")
+        raise ValueError("Unsupported card size. Expected 8,388,608 or 8,650,752 bytes.")
     if problem == "file access":
-        raise ValueError("Could not read the .ps2 file. Close apps using the card and retry.")
+        raise ValueError("Could not read the card file. Close apps using the card and retry.")
     raise ValueError("A49 check failed (" + problem + "). Select Open log for the SHA-256.")
 
 

@@ -80,6 +80,8 @@ Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder
 | P2 keyboard in local co-op | 6 | 2 | Arrow keys | Right Ctrl | Right Shift |
 | XInput | View | Start | Either stick | RT / A | LT / B |
 
+**A49 Setup Preview 1** installs the stable v0.1.2 game. If your converted card failed the boot or region check, you can also select a folder containing the original extracted `tsf1002-na-a.ic002` (World) or `tsf1001-na-a.ic002` (Japan) alongside the required CHD. The separate World spare file is not needed. Keep your original files. Setup checks [MAME’s catalog identifiers](https://github.com/mamedev/mame/blob/master/src/mame/namco/namcops2.cpp#L1140-L1159) for the corresponding image in addition to the common game file checks. Other revisions may still fail. If needed, copy only the lines beginning with `Card` from the log.
+
 Setup leaves the input files untouched. Both 8,388,608-byte and 8,650,752-byte cards are supported. Setup checks the A49 program, boot data and required files, allowing differences in unused space. The file size alone cannot identify the revision. The original disk image is still required.
 
 If a card fails validation, use the latest full installer and select **Open log**. Share only the error message, file size and SHA-256 checksum when reporting the issue. Keep the actual card, disk image and BIOS private.

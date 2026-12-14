@@ -67,7 +67,7 @@ sealed class Setup:Form {
   using(var g=CreateGraphics())zoom=Math.Min(g.DpiX/96f,Math.Min((Screen.PrimaryScreen.WorkingArea.Height-60)/535f,(Screen.PrimaryScreen.WorkingArea.Width-30)/610f));
   AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;StartPosition=FormStartPosition.CenterScreen;
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;BackColor=navy;ForeColor=Color.White;
-  ClientSize=new Size(S(608),S(530));Text="Time Crisis 4  ·  Setup (64-bit)   /   v"+Updates.Build;
+  ClientSize=new Size(S(608),S(530));Text="Time Crisis 4  ·  A49 Setup Preview 1   /   v"+Updates.Build;
   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("emblem")){
    Icon=new Icon(stream,32,32);
    // The final ICO frame is the 256 px PNG. Decode it directly for high DPI.
@@ -81,7 +81,7 @@ sealed class Setup:Form {
    }
   }
   Caption("Arcade dump",32,127,320,26,17,Color.White,true);
-  Caption("Select the folder with your TSF1-HA .chd and A49 .ps2 card.",32,154,550,22,14,muted);
+  Caption("Select the folder with your TSF1-HA .chd and A49 .ps2 or .ic002 card.",32,154,550,22,14,muted);
   source=PathBox(185,"Choose your arcade dump folder");
   selectBios=ActionButton("Choose BIOS…",34,234,140,31,navy,delegate{
    using(var d=new OpenFileDialog{Title="Choose System 256 BIOS",Filter="System 256 BIOS|*.8g;*.zip|All files|*.*"}){
@@ -219,8 +219,11 @@ sealed class Setup:Form {
   Directory.Move(app,dest);
  }
  static void Install(string input,string dest,string firmware,string logFile,Action<int,string> report){
-  if(!Directory.Exists(input)||!Directory.EnumerateFiles(input,"*.ps2").Any()||!Directory.EnumerateFiles(input,"*.chd").Any())
-    throw new IOException("Choose a folder containing a .chd disk and an A49 .ps2 card.");
+  if(!Directory.Exists(input)||!Directory.EnumerateFiles(input).Any(p=>{
+    string name=Path.GetFileName(p).ToLowerInvariant();
+    return name.EndsWith(".ps2",StringComparison.Ordinal)||name=="tsf1002-na-a.ic002"||name=="tsf1001-na-a.ic002";
+  })||!Directory.EnumerateFiles(input,"*.chd").Any())
+    throw new IOException("Choose a folder containing a .chd disk and an A49 .ps2 or supported .ic002 card.");
   if(firmware==""&&!new[]{input,Path.Combine(input,"bios")}.Any(f=>Directory.Exists(f)&&Directory.EnumerateFiles(f).Any(p=>new[]{"r27v1602f.8g","sys256.zip","system256.zip"}.Contains(Path.GetFileName(p).ToLowerInvariant()))))
     throw new IOException("Choose BIOS to locate r27v1602f.8g or sys256.zip.");
   var parent=Directory.GetParent(dest);
