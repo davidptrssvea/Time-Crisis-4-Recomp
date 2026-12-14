@@ -369,6 +369,10 @@ class Launcher:
                 self.status.set("Check your connection code.")
                 return
         try:
+            if mode == "local":
+                play.review_local_audio(PREFS, lambda: messagebox.askyesno(
+                    "Player 2 audio", "Earlier versions muted Player 2 by default. Turn on Player 2 audio at 100%?",
+                    detail="You can change this anytime in the second window under Esc > Audio > Master volume.", parent=self.root))
             play.save_choices(PREFS, {mode: str(self.pad.current()),
                                      "game_language": "ja" if self.language.current() == 1 else "en"})
         except OSError as exc:

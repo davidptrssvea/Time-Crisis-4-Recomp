@@ -15,7 +15,7 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 ## Two players, two views
 
-Pick **Local co-op** and the launcher starts two linked game windows. Each player gets their own viewpoint, controls, crosshair and cabinet profile. Use **Arrange windows** to line them up. With two PCs, choose **Host LAN** and **Join LAN** and share the host's local IPv4 address and connection code.
+Pick **Local co-op** and the launcher starts two linked game windows. Each player gets their own viewpoint, controls, crosshair and cabinet profile. New local P2 profiles have audio enabled. If an older profile is muted, the launcher offers to turn it on once. Adjust each window separately under **Esc > Audio > Master volume**. Use **Arrange windows** to line them up. With two PCs, choose **Host LAN** and **Join LAN** and share the host's local IPv4 address and connection code.
 
 | What you have | How to play |
 | --- | --- |

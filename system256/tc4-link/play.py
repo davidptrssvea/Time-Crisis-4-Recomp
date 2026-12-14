@@ -49,7 +49,7 @@ def profile(side, local, session_name, controls, *, home=None):
             values.append("resolution=1080p")
             if side == 2:
                 values = [line for line in values if not line.startswith(("master=", "sight=", "keys_", "coin=", "start=", "shoot=", "reload="))]
-                values += ["master=0", "sight=red-square"]
+                values += ["master=100", "sight=red-square"]
         existing = {line.partition("=")[0].strip() for line in values}
         for key, default in (("arcade_safe", 1), ("hd_ui", 1), ("vsync", 1), ("aa", 1), ("af", 16)):
             if key not in existing:
@@ -176,6 +176,16 @@ def connect(host, address, code, stop, status):
     except Exception:
         sock.close()
         raise
+
+
+def review_local_audio(prefs, offer):
+    """Old releases created local P2 muted. Ask once since a saved zero can be intentional."""
+    if read_settings(prefs).get("local_p2_audio_checked") == "1":
+        return
+    settings = prefs.parent / "link-local-2" / SETTINGS
+    if read_settings(settings).get("master") == "0" and offer():
+        save_choices(settings, {"master": "100"})
+    save_choices(prefs, {"local_p2_audio_checked": "1"})
 
 
 def save_choices(path, choices):

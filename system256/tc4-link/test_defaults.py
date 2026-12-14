@@ -21,6 +21,8 @@ def test_profiles(root):
                 return play.profile(side, local, '' if profile else 'test', '', home=profile)
             with patch.object(play, "UPDATE_NOTICE", "../.tc4-update-probe"):
                 home, env = launch()
+            if local and side == 2:
+                assert env["VPN3_VOLUME_MASTER"] == "100"
             assert ("TC4_UPDATE_NOTICE" in env) == (not local or side == 1)
             if "TC4_UPDATE_NOTICE" in env:
                 assert (home / env["TC4_UPDATE_NOTICE"]).resolve() == base / ".tc4-update-probe"
@@ -56,6 +58,21 @@ def test_profiles(root):
         assert env['TC4_GAME_LANGUAGE'] == 'en'
         assert (env['VPN3_VSYNC'], env['VPN3_AA'], env['VPN3_AF']) == ('1', 'fxaa', '16')
         assert env['VPN3_RESOLUTION'] == '4k'
+
+
+        p2 = base / "link-local-2" / play.SETTINGS
+        for saved, accept, expected in (("0", True, "100"), ("0", False, "0"), ("57", True, "57")):
+            play.save_choices(prefs, {"local_p2_audio_checked": "0"})
+            play.save_choices(p2, {"master": saved, "music": "31"})
+            calls = []
+            play.review_local_audio(prefs, lambda: calls.append(1) or accept)
+            assert len(calls) == int(saved == "0")
+            _, env = play.profile(2, True, "test", "r")
+            assert env["VPN3_VOLUME_MASTER"] == expected and env["VPN3_VOLUME_MUSIC"] == "31"
+            play.save_choices(p2, {"master": "0"})
+            play.review_local_audio(prefs, lambda: calls.append(2) or True)
+            assert play.read_settings(p2)["master"] == "0" and 2 not in calls
+        print("PASS: new P2 audio, legacy mute opt-in, opt-out and saved mixer levels")
 
 
 def test_reports(root):

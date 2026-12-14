@@ -41,6 +41,57 @@ struct Actor {
   int dx=std::max(0,std::max(l-x,x-r)),dy=std::max(0,std::max(t-y,y-b));return dx*dx+dy*dy;
  }
 };
+// The zoom overlay draws a ring, a depth-only aperture and a black surround.
+// Some fields omit the aperture, letting the surround cover the entire scene.
+// Match the immediate draw sequence in both aspect ratios. Reuse only the
+// untextured aperture, never pixels from a previous view or old GPU targets.
+template<class Submit>
+bool scopeSurround(GSHWDrawConfig& c,Submit submit){
+ static bool afterRing=false;
+ static std::vector<Part> aperture;
+ static uint64_t field=0, generation=0;
+ const bool pending=afterRing;
+ afterRing=false;
+ if(!c.verts || !c.nverts)return false;
+ if(c.tex && c.nverts==16 && c.ps.fst && !c.pal){
+    const auto it=safeKeys.find(c.tex);
+    afterRing=it!=safeKeys.end() && it->second==0xd340ce37u;
+    return false;
+ }
+ if(!pending || c.tex || c.pal || !c.ds || c.ps.fst)return false;
+ const auto now=tick.load(std::memory_order_relaxed);
+ const auto current=epoch.load(std::memory_order_relaxed);
+ if(current!=generation || now-field>16 || (!aperture.empty() &&
+    (aperture[0].draw.scissor.z!=c.scissor.z || aperture[0].draw.scissor.w!=c.scissor.w)))
+    aperture.clear();
+ unsigned color;std::memcpy(&color,&c.verts[0].RGBAQ,4);
+ if(c.nverts==18 && c.depth.key==5 && c.verts[0].XYZ.Z==0x00ffffffu &&
+    color==0x80808080u && c.indices && c.nindices && c.nindices<=64){
+    aperture.clear();
+    aperture.emplace_back(c);
+    auto& mask=aperture[0];
+    mask.bind();
+    mask.draw.rt=nullptr;
+    mask.draw.ds=nullptr;
+    field=now;
+    generation=current;
+    return false;
+ }
+ if(c.nverts!=4 || c.depth.key!=2 || c.verts[0].XYZ.Z!=0x000fffffu ||
+    color!=0xff000000u || c.drawarea.x!=0 || c.drawarea.y!=0 ||
+    c.drawarea.z!=c.scissor.z || c.drawarea.w!=c.scissor.w)return false;
+ // Before the first valid aperture, the ring itself still masks the edges.
+ if(aperture.empty())return true;
+ auto draw=aperture[0].draw;
+ draw.rt=c.rt;
+ draw.ds=c.ds;
+ draw.colormask.key=0;
+ replaying=true;
+ submit(draw);
+ replaying=false;
+ return false;
+}
+
 static std::vector<Part> wait;
 static std::vector<Actor> actors;
 static bool grouping=false,shadow=false,shadowSkip=false;

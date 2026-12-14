@@ -3141,6 +3141,7 @@ D3D_SHADER_MACRO* GSDevice11::ShaderMacro::GetPtr()
 void forgetTc4Texture(const void* p){ safeKeys.erase(p); }
 void GSDevice11::RenderHW(GSHWDrawConfig& config)
 {
+ if(!tc4wide::replaying && tc4wide::scopeSurround(config,[this](GSHWDrawConfig& d){RenderHW(d);}))return;
  if(!tc4wide::replaying && tc4wide::continueMeter(config,[this](GSHWDrawConfig& d){RenderHW(d);}))return;
  // A movie is one 640x448 RGB frame including its own captions. Composite
  // the tutorial with defocused edges before native filtering and the CRT pass.

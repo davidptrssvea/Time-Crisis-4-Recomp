@@ -20,10 +20,15 @@ struct Link {
     HANDLE mapping=nullptr;
     volatile LONG *owners=nullptr;
     bool trace=false;
+    unsigned firstTick=0;
+    bool clockStarted=false;
     // Last host packet published before this client confirms the chapter.
     volatile LONG chapterFence=0;
     ~Link(){
-        if(owners) InterlockedExchange(&owners[role],0);
+        if(owners){
+            InterlockedExchange(&tx->ready,0);
+            InterlockedExchange(&owners[role],0);
+        }
         if(tx) UnmapViewOfFile(tx-role);
         if(mapping) CloseHandle(mapping);
     }
@@ -46,21 +51,33 @@ struct Link {
         InterlockedExchange(&tx->ready,1);
         fprintf(stderr,"[Link] side %u opened\n",role+1);
     }
-    void send(){
+    void send(unsigned tick){
         if(msg.size>=16 && tx && rx->ready){
             // Allow short bursts, but don't let a fast cabinet get seconds
             // ahead while the other one is loading. Keep servicing incoming data.
             auto t=unsigned(tx->tail);
-            // The LAN relay may consume our ring immediately. Bound the lead
-            // against packets actually published by the other cabinet as well.
-            // Use transport counts, since game sequence numbers can reset.
-            for(unsigned wait=0;rx->ready && LONG(t-unsigned(rx->tail))>=4 && wait<130;++wait) Sleep(1);
+            // Local cabinet 1 can send several packets per vblank. Comparing
+            // packet counts here throttles the host even when it is behind.
+            // Publish elapsed guest ticks in the local ring only. Packet IDs
+            // and LAN relay metadata keep their original wire format.
+            if(owners){
+                if(!clockStarted){firstTick=tick;clockStarted=true;}
+                const unsigned clock=tick-firstTick+1;
+                InterlockedExchange(&tx->frame,LONG(clock));
+                const auto deadline=GetTickCount64()+130;
+                while(rx->ready==1 && tx->ready==1 && rx->frame &&
+                      LONG(clock-unsigned(rx->frame))>4 && GetTickCount64()<deadline)
+                    Sleep(1);
+            }else{
+                for(unsigned wait=0;rx->ready && LONG(t-unsigned(rx->tail))>=4 && wait<130;++wait) Sleep(1);
+            }
+            // Queue capacity is still measured in packets for both transports.
             for(unsigned wait=0;t-unsigned(tx->head)>5 && rx->head==rx->tail && rx->ready && wait<200;++wait) Sleep(1);
             if(t-unsigned(tx->head)<COUNT){
                 msg.total=msg.size+64;msg.offset=64;msg.id=stamp[0];msg.flags=stamp[1];
                 memcpy(&tx->slot[t%COUNT],&msg,msg.total);
                 InterlockedIncrement(&tx->tail);
-                InterlockedExchange(&tx->frame,LONG(msg.id));
+                if(!owners)InterlockedExchange(&tx->frame,LONG(msg.id));
                 ++sent;
             }
         }
@@ -111,7 +128,7 @@ extern "C" __declspec(dllexport) int tc4link(unsigned char* ram,unsigned fn,unsi
     case 0x363eb0:
         if(b>1024-link.msg.size || a>0x4000000-b)return ret(0);
         memcpy(link.msg.data+link.msg.size,ram+a,b);link.msg.size+=b;return ret(1);
-    case 0x363d60:link.send();return ret(1);
+    case 0x363d60:link.send(frame);return ret(1);
     case 0x3638f0:{
         auto h=unsigned(link.rx->head),n=unsigned(link.rx->tail)-h;
         if(!n || n>COUNT)return ret(0);
