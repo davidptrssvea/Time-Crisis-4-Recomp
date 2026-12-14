@@ -1,0 +1,230 @@
+// Optional high resolution HUD. No changes to GS memory or game state.
+#define NOMINMAX
+#include "tc4_ui.h"
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <filesystem>
+#include <fstream>
+#include <cstdio>
+#include <cstring>
+#include <cstdint>
+#include <vector>
+#include <algorithm>
+#include <memory>
+#include <list>
+#include <unordered_map>
+
+namespace tc4ui {
+using Microsoft::WRL::ComPtr;
+struct Sheet {
+    uint32_t hash;
+    int width,height;
+    uint32_t sample;
+    ComPtr<ID3D11ShaderResourceView> view;
+    bool reported=false;
+};
+static Sheet sheets[]={
+#include "tc4_ui_ids.inl"
+};
+// Both the upload callback and the resource binding run on the GS thread.
+static std::unordered_map<const void*,Sheet*> bindings;
+// Subtitles are streamed as white glyphs in the alpha channel. Small
+// indexed labels also vary by scene and language. Defer reconstruction
+// until a fixed-UV draw actually uses the texture. Never replace a partial
+// upload, frame buffer or a large photographic atlas.
+struct Label {
+    int w,h;
+    std::vector<unsigned char> data;
+    ComPtr<ID3D11ShaderResourceView> view;
+    bool attempted=false;
+};
+static std::unordered_map<const void*,Label> labels;
+static size_t budget=0;
+// A streamed subtitle can come back under a different texture key on
+// every field. Share only exact RGBA matches within one device lifetime.
+static std::list<Label> recent;
+static size_t recentBytes=0;
+static unsigned cacheHits=0, cacheBuilds=0;
+void invalidate(const void* key) {
+    bindings.erase(key);
+    auto it=labels.find(key);
+    if(it!=labels.end()){
+        budget-=size_t(it->second.w)*it->second.h*4*26;
+        labels.erase(it);
+    }
+}
+static void rememberLabel(const void* key,int w,int h,const unsigned char* pixels,int pitch){
+    size_t cost=size_t(w)*h*4*26;
+    if(budget+cost>96*1024*1024 || w<64 || h<16)return;
+    // A small palette on a transparent ground, plus bright lettering.
+    // Test sparsely first: most uploads are opaque world textures.
+    int empty=0,ink=0;
+    for(int y=0;y<h;y+=4)
+        for(int x=0;x<w;x+=4){
+            auto p=pixels+y*pitch+4*x;
+            empty+=p[3]<=4;
+            ink+=p[3]>=88 && p[0]>175 && p[1]>175 && p[2]>175;
+        }
+    if(empty<w*h/60 || ink<2)return;
+    unsigned colors[32]={};int used=0;
+    for(int y=0;y<h;++y)
+        for(int x=0;x<w;++x){
+            unsigned v;memcpy(&v,pixels+y*pitch+4*x,4);
+            if((v>>24)>128)return;
+            if((v>>24)==0)continue;
+            v&=0xffffff;
+            if(std::find(colors,colors+used,v)==colors+used){
+                if(used==32)return;
+                colors[used++]=v;
+            }
+        }
+    auto& t=labels[key];t.w=w;t.h=h;t.data.resize(w*h*4);
+    for(int y=0;y<h;y++)memcpy(t.data.data()+4*w*y,pixels+pitch*y,4*w);
+    budget+=cost;
+}
+static ID3D11ShaderResourceView* drawLabel(const void* key,ID3D11Device* device){
+    auto it=labels.find(key);if(it==labels.end())return nullptr;
+    auto& t=it->second;
+    if(t.attempted)return t.view.Get();
+    t.attempted=true;
+    const int w=t.w,h=t.h,W=5*w,H=5*h;
+    for(auto cached=recent.begin();cached!=recent.end();++cached){
+        if(cached->w!=w || cached->h!=h || cached->data!=t.data)continue;
+        t.view=cached->view;
+        recent.splice(recent.begin(),recent,cached);
+        t.data.clear();
+        ++cacheHits;
+        return t.view.Get();
+    }
+    // Interpolate at pixel centres so that the original atlas UVs stay
+    // valid. Clamp the cubic to its inner pair to avoid ringing in the
+    // transparent gap between neighbouring letters.
+    auto sample=[](float a,float b,float c,float d,float u){
+        float v=b+.5f*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)));
+        return std::clamp(v,std::min(b,c),std::max(b,c));
+    };
+    std::vector<float> rows(W*h*4);
+    for(int y=0;y<h;y++)for(int x=0;x<W;x++){
+        int i=(x+3)/5-1;
+        float u=((x+3)%5)*.2f;
+        for(int k=0;k<4;k++){
+            auto a=[&](int j){return float(t.data[4*(y*w+std::clamp(i+j,0,w-1))+k]);};
+            rows[4*(y*W+x)+k]=sample(a(-1),a(0),a(1),a(2),u);
+        }
+    }
+    std::vector<unsigned char> out(W*H*4);
+    for(int y=0;y<H;y++){
+        int i=(y+3)/5-1;
+        float u=((y+3)%5)*.2f;
+        for(int x=0;x<4*W;x++){
+            auto a=[&](int j){return rows[4*W*std::clamp(i+j,0,h-1)+x];};
+            float v=sample(a(-1),a(0),a(1),a(2),u);
+            if((x&3)==3 && w==512 && h==32)
+                v=std::clamp(64.f+(v-64.f)*1.32f,0.f,128.f);
+            out[4*W*y+x]=static_cast<unsigned char>(v+.5f);
+        }
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width=W;desc.Height=H;desc.ArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
+    desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.Usage=D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA init{out.data(),UINT(W*4),0};
+    ComPtr<ID3D11Texture2D> texture;
+    if(SUCCEEDED(device->CreateTexture2D(&desc,&init,&texture)) &&
+        SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,&t.view))){
+        constexpr size_t cacheLimit=32u*1024*1024;
+        const size_t cost=t.data.size()*26;
+        while(!recent.empty() && (recentBytes+cost>cacheLimit || recent.size()>=64)){
+            recentBytes-=recent.back().data.size()*26;
+            recent.pop_back();
+        }
+        if(cost<=cacheLimit){
+            recent.push_front({w,h,std::move(t.data),t.view,true});
+            recentBytes+=cost;
+        }
+        ++cacheBuilds;
+        static int reports=0;
+        if(++reports<=32)fprintf(stderr,"[TC4 label] %dx%d -> %dx%d\n",w,h,W,H);
+    }
+    return t.view.Get();
+}
+
+void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const void* src,int pitch) {
+    invalidate(key);
+    if(w<64 || h<16 || w>512 || h>128 || !src || pitch<w*4) return;
+    if(x||y||right!=w||bottom!=h) return;
+    const auto* pixels=static_cast<const unsigned char*>(src);
+    uint32_t sample=0;
+    memcpy(&sample,pixels+pitch*9+4*9,4);
+    for(auto& sheet:sheets) {
+        if(w!=sheet.width || h!=sheet.height || sample!=sheet.sample) continue;
+        uint32_t hash=2166136261u;
+        for(int row=0; row<h; ++row)
+            for(int j=0;j<w*4;++j) hash=(hash^pixels[row*pitch+j])*16777619u;
+        for(auto& candidate:sheets) {
+            if(hash==candidate.hash && w==candidate.width && h==candidate.height) {
+                bindings[key]=&candidate;
+                return;
+            }
+        }
+        break;
+    }
+    rememberLabel(key,w,h,pixels,pitch);
+}
+static bool load(Sheet& sheet,ID3D11Device* device) {
+    wchar_t file[MAX_PATH];
+    const auto n=GetModuleFileNameW(nullptr,file,MAX_PATH);
+    if(!n || n>=MAX_PATH) return false;
+    char name[32];
+    snprintf(name,sizeof(name),"%08x.rgba",sheet.hash);
+    auto path=std::filesystem::path(file).parent_path() / "system256" / "hd-ui" / name;
+    std::ifstream input(path,std::ios::binary|std::ios::ate);
+    const UINT w=sheet.width*5, h=sheet.height*5;
+    if(!input || input.tellg()!=std::streamoff(w*h*4))return false;
+    std::vector<char> data(w*h*4);
+    if(!input.seekg(0).read(data.data(),data.size())) return false;
+    D3D11_TEXTURE2D_DESC t{};
+    t.Width=w;t.Height=h;t.ArraySize=t.MipLevels=t.SampleDesc.Count=1;
+    t.Format=DXGI_FORMAT_R8G8B8A8_UNORM;t.Usage=D3D11_USAGE_IMMUTABLE;
+    t.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA init{data.data(),w*4,0};
+    ComPtr<ID3D11Texture2D> texture;
+    return SUCCEEDED(device->CreateTexture2D(&t,&init,&texture)) &&
+        SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,&sheet.view));
+}
+// Read the pack during startup or the paused frame on a live change.
+// Never perform file I/O in the GS draw callback.
+static bool prepared=false;
+void prepare(ID3D11Device* device) {
+    if(prepared || !enabled.load(std::memory_order_relaxed)) return;
+    prepared=true;
+    unsigned count=0;
+    for(auto& sheet:sheets) {
+        try {
+            if(load(sheet,device)) ++count;
+        } catch(const std::exception&) {
+            sheet.view.Reset();
+        }
+    }
+    fprintf(stderr,"[TC4 HUD] prepared %u/%zu sheets before draw\n",count,std::size(sheets));
+}
+ID3D11ShaderResourceView* lookup(const void* key,ID3D11Device* device,bool fixedUV) {
+    if(!fixedUV || !prepared || !enabled.load(std::memory_order_relaxed)) return nullptr;
+    auto it=bindings.find(key);
+    if(it==bindings.end())return drawLabel(key,device);
+    auto& sheet=*it->second;
+    if(!sheet.reported) {
+        sheet.reported=true;
+        fprintf(stderr,"[TC4 UI] %08x %dx%d %s\n",sheet.hash,sheet.width*5,sheet.height*5,sheet.view?"HD":"original fallback");
+    }
+    return sheet.view.Get();
+}
+void release(){
+    prepared=false;
+    bindings.clear();labels.clear();budget=0;
+    recent.clear();recentBytes=0;
+    if(cacheBuilds)fprintf(stderr,"[TC4 label cache] builds=%u reused=%u\n",cacheBuilds,cacheHits);
+    cacheHits=cacheBuilds=0;
+    for(auto& s:sheets){s.view.Reset();s.reported=false;}
+}
+}

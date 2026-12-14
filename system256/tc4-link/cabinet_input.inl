@@ -1,0 +1,264 @@
+// One raw receiver per desktop session. Only the first local cabinet registers
+// with Windows. Each consumer drains its own edges and motion, never its peer's.
+#include <commctrl.h>
+#include <unordered_map>
+#include <utility>
+#pragma comment(lib,"comctl32.lib")
+namespace {
+struct RawSeat {
+    volatile LONG held, pressed, dx, dy, x, y, absolute, paired;
+    void reset() {
+        InterlockedExchange(&paired,0);
+        InterlockedExchange(&held,0);
+        InterlockedExchange(&pressed,0);
+        InterlockedExchange(&dx,0);
+        InterlockedExchange(&dy,0);
+        InterlockedExchange(&absolute,0);
+    }
+    void packet(const RAWMOUSE& m,bool join) {
+        if(m.usFlags & MOUSE_MOVE_ABSOLUTE){
+            InterlockedExchange(&x,m.lLastX);
+            InterlockedExchange(&y,m.lLastY);
+            InterlockedExchange(&absolute,(m.usFlags&MOUSE_VIRTUAL_DESKTOP)?2:1);
+        } else if(!absolute){
+            InterlockedExchangeAdd(&dx,m.lLastX);
+            InterlockedExchangeAdd(&dy,m.lLastY);
+        }
+        if(join){InterlockedExchange(&paired,1);return;}
+        for(unsigned b=0;b<5;++b){
+            if(m.usButtonFlags & (1u<<(2*b))){
+                InterlockedOr(&held,1u<<b);
+                InterlockedOr(&pressed,1u<<b);
+            }
+            if(m.usButtonFlags & (2u<<(2*b)))InterlockedAnd(&held,~(1u<<b));
+        }
+    }
+};
+struct RawShared { volatile LONG ready; RawSeat seat[2]; };
+static_assert(sizeof(RawShared)<=96);
+bool inSession(){
+    DWORD pid=0;GetWindowThreadProcessId(GetForegroundWindow(),&pid);
+    auto &link=session();
+    const DWORD peer=link.owners?DWORD(link.owners[1-link.role]):0;
+    if(!pid || (pid!=GetCurrentProcessId() && pid!=peer))return false;
+    return true;
+}
+struct Receiver {
+    RawShared solo{}, *bus=nullptr;
+    HANDLE devices[2]{};
+    std::unordered_map<HANDLE,RAWMOUSE> absolute;
+    HWND window=nullptr;
+    bool localTest=false, pair=false, enabled=false, paused=false, guns=false;
+    void remove(HANDLE device){
+        absolute.erase(device);
+        for(unsigned i=0;i<2;++i)if(device && devices[i]==device){
+            devices[i]=nullptr;bus->seat[i].reset();
+        }
+    }
+    void receive(HANDLE device,const RAWMOUSE& m){
+        if(!device)return;
+        if(m.usFlags&MOUSE_MOVE_ABSOLUTE)absolute[device]=m;
+        for(unsigned i=0;i<(pair?2:1);++i){
+            if(devices[i]==device){bus->seat[i].packet(m,false);return;}
+        }
+        if(paused || (guns && !absolute.contains(device)))return;
+        if(pair && !(m.usButtonFlags&RI_MOUSE_LEFT_BUTTON_DOWN))return;
+        for(unsigned i=0;i<(pair?2:1);++i)if(!devices[i]){
+            devices[i]=device;
+            auto& seat=bus->seat[i];
+            seat.reset();
+            // Some guns send coordinate and button reports separately.
+            if(!(m.usFlags&MOUSE_MOVE_ABSOLUTE) && absolute.contains(device))
+                seat.packet(absolute.at(device),true);
+            seat.packet(m,pair);
+            if(!pair)InterlockedExchange(&seat.paired,1);
+            return;
+        }
+    }
+    static LRESULT CALLBACK proc(HWND window,UINT message,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR user){
+        auto &r=*reinterpret_cast<Receiver*>(user);
+        if(message==WM_INPUT_DEVICE_CHANGE && wp==GIDC_REMOVAL)r.remove(reinterpret_cast<HANDLE>(lp));
+        if(message==WM_INPUT && r.enabled && inSession()){
+            RAWINPUT packet{};UINT size=sizeof(packet);
+            if(GetRawInputData(reinterpret_cast<HRAWINPUT>(lp),RID_INPUT,&packet,&size,sizeof(RAWINPUTHEADER))!=UINT(-1)
+               && packet.header.dwType==RIM_TYPEMOUSE)
+                r.receive(packet.header.hDevice,packet.data.mouse);
+        }
+        if(message==WM_NCDESTROY)RemoveWindowSubclass(window,proc,id);
+        return DefSubclassProc(window,message,wp,lp);
+    }
+    void init(HWND hwnd,bool gunMode,bool twoHere){
+        if(enabled && guns==gunMode && localTest==twoHere)return;
+        localTest=twoHere;
+        auto& link=session();
+        pair=twoHere || link.owners!=nullptr;
+        guns=gunMode;
+        bus=link.owners?reinterpret_cast<RawShared*>(const_cast<LONG*>(link.owners+2)):&solo;
+        enabled=true;
+        if(link.owners && link.role)return;
+        devices[0]=devices[1]=nullptr;
+        absolute.clear();
+        for(auto& seat:bus->seat)seat.reset();
+        if(window){InterlockedExchange(&bus->ready,1);return;}
+        RAWINPUTDEVICE rid{1,2,DWORD(RIDEV_DEVNOTIFY | (link.owners?RIDEV_INPUTSINK:0)),hwnd};
+        if(!SetWindowSubclass(hwnd,proc,42,reinterpret_cast<DWORD_PTR>(this)) ||
+           !RegisterRawInputDevices(&rid,1,sizeof(rid))){
+            RemoveWindowSubclass(hwnd,proc,42);
+            InterlockedExchange(&bus->ready,-1);
+            return;
+        }
+        window=hwnd;
+        InterlockedExchange(&bus->ready,1);
+    }
+};
+int virtualKey(int key){
+    if(key>=290 && key<=301)return VK_F1+key-290;
+    if(key>=257 && key<=269){
+        constexpr int table[]={VK_RETURN,VK_TAB,VK_BACK,VK_INSERT,VK_DELETE,VK_RIGHT,VK_LEFT,VK_DOWN,VK_UP,VK_PRIOR,VK_NEXT,VK_HOME,VK_END};
+        return table[key-257];
+    }
+    if(key>=340 && key<=346){
+        constexpr int mods[]={VK_LSHIFT,VK_LCONTROL,VK_LMENU,0,VK_RSHIFT,VK_RCONTROL,VK_RMENU};
+        return mods[key-340];
+    }
+    return key>0 && key<128?key:0;
+}
+unsigned physicalButtons(const XINPUT_GAMEPAD& g){
+    constexpr WORD bits[]={0,1,8,2,4,XINPUT_GAMEPAD_Y,XINPUT_GAMEPAD_B,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_X,
+        XINPUT_GAMEPAD_LEFT_SHOULDER,0,XINPUT_GAMEPAD_RIGHT_SHOULDER,0,XINPUT_GAMEPAD_BACK,0,
+        XINPUT_GAMEPAD_START,XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB};
+    unsigned buttons=0;
+    for(unsigned i=1;i<18;++i)if(g.wButtons&bits[i])buttons|=1u<<i;
+    if(g.bLeftTrigger>42)buttons|=1u<<10;
+    if(g.bRightTrigger>42)buttons|=1u<<12;
+    return buttons;
+}
+void padSample(const XINPUT_GAMEPAD& g,const unsigned* masks,TC4Input& out){
+    out.connected=true;
+    out.physical|=physicalButtons(g);
+    unsigned used=0;
+    for(unsigned i=0;i<5;++i){
+        used|=masks[i];
+        if(out.physical&masks[i])out.held|=1u<<i;
+    }
+    if(out.x || out.y)return;
+    const auto mag=[](double x,double y){return x*x+y*y;};
+    const bool right=mag(g.sThumbRX,g.sThumbRY)>mag(g.sThumbLX,g.sThumbLY);
+    out.x=(right?g.sThumbRX:g.sThumbLX)/32768.;
+    out.y=-(right?g.sThumbRY:g.sThumbLY)/32768.;
+    const unsigned d=out.physical & ~used & 30;
+    if(d){
+        out.x=(int(bool(d&4))-int(bool(d&16)))*.68;
+        out.y=(int(bool(d&8))-int(bool(d&2)))*.68;
+    }
+}
+void readActions(const int* keys,unsigned held,unsigned pressed,TC4Input& out){
+    auto down=[](int key){return GetAsyncKeyState(key)<0;};
+    // Fullscreen and screenshot are window shortcuts. Bit 4 belongs to pad pause.
+    for(unsigned i=0;i<4;++i){
+        const int binding=keys[i];
+        if(binding<0 && binding>=-5){
+            unsigned bit=1u<<(-1-binding);
+            if(held&bit)out.held|=1u<<i;
+            if(pressed&bit)out.pressed|=1u<<i;
+        }else if(int key=virtualKey(binding);key && down(key))out.held|=1u<<i;
+    }
+}
+}
+namespace {
+struct PollHistory {
+    unsigned previous=0;
+    double x=.5,y=.5;
+};
+void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigned* masks,
+                   TC4Input* result,char mode,int testSeat,bool opening){
+    static Receiver receiver;
+    static PollHistory history[3]; // gameplay and two independent test seats
+    auto& state=history[testSeat+1];
+    if(opening)state={};
+    auto& [previous,x,y]=state;
+    auto& out=*result;
+    out={};
+    const HWND hwnd=static_cast<HWND>(handle);
+    if(!raw && receiver.enabled){
+        receiver.enabled=false;
+        if(receiver.window){
+            RAWINPUTDEVICE rid{1,2,RIDEV_REMOVE,nullptr};
+            RegisterRawInputDevices(&rid,1,sizeof(rid));
+            RemoveWindowSubclass(receiver.window,Receiver::proc,42);
+            receiver.window=nullptr;
+        }
+    }
+    if(!raw && (!mode || mode=='m')){previous=0;return;}
+    bool focused=inSession();
+    auto& link=session();
+    if(raw){
+        receiver.init(hwnd,raw==1,testSeat>=0);
+        receiver.paused=paused==1 || (!paused && link.rx && link.rx->ready>=2);
+        out.pointer=true;
+        auto& bus=*receiver.bus;
+        auto& seat=bus.seat[testSeat>=0?unsigned(testSeat):receiver.pair?link.role:0];
+        if(bus.ready<0)out.setup=-1;
+        else if(receiver.pair)out.setup=!bus.seat[0].paired?1:!bus.seat[1].paired?2:0;
+        const auto pressed=InterlockedExchange(&seat.pressed,0);
+        const auto dx=InterlockedExchange(&seat.dx,0),dy=InterlockedExchange(&seat.dy,0);
+        if(!focused || !seat.paired || bus.ready!=1){
+            if(!seat.paired)x=y=.5;
+            InterlockedExchange(&seat.held,0);
+            previous=0;
+            return;
+        }
+        RECT r{};
+        if(!GetClientRect(hwnd,&r) || r.right<1 || r.bottom<1)return;
+        if(int absolute=seat.absolute){
+            auto axis=[&](LONG v,int origin,int size,int single){
+                return (absolute==2?GetSystemMetrics(origin):0)+MulDiv(std::clamp<LONG>(v,0,65535),
+                    GetSystemMetrics(absolute==2?size:single)-1,65535);
+            };
+            POINT pos{axis(seat.x,SM_XVIRTUALSCREEN,SM_CXVIRTUALSCREEN,SM_CXSCREEN),
+                      axis(seat.y,SM_YVIRTUALSCREEN,SM_CYVIRTUALSCREEN,SM_CYSCREEN)};
+            if(!ScreenToClient(hwnd,&pos))return;
+            x=double(pos.x)/r.right;
+            y=double(pos.y)/r.bottom;
+        }else{
+            x=std::clamp(x+double(dx)/r.right,0.,1.-1./r.right);
+            y=std::clamp(y+double(dy)/r.bottom,0.,1.-1./r.bottom);
+        }
+        out.x=x;out.y=y;out.active=true;out.rawPressed=pressed;
+        out.physical=seat.held;
+        readActions(keys,out.physical,pressed,out);
+    }else if(focused){
+        if(mode=='k'){
+            auto down=[](int key){return GetAsyncKeyState(key)<0;};
+            out.x=(int(down(VK_RIGHT))-int(down(VK_LEFT)))*.68;
+            out.y=(int(down(VK_DOWN))-int(down(VK_UP)))*.68;
+            // Keep individual keyboard directions separate from stick and D-pad motion.
+            out.physical|=unsigned(down(VK_LEFT))<<18 | unsigned(down(VK_UP))<<19 |
+                          unsigned(down(VK_DOWN))<<20 | unsigned(down(VK_RIGHT))<<21;
+            readActions(keys,0,0,out);
+            out.active=true;
+        }
+        XINPUT_STATE state{};
+        if(XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS){
+            padSample(state.Gamepad,masks,out);
+            out.active=true;
+        }
+    }
+    out.pressed|=out.held&~previous;
+    previous=out.held;
+}
+}
+extern "C" __declspec(dllexport) void tc4poll(void* handle,int raw,int paused,const int* keys,const unsigned* masks,TC4Input* result){
+    const auto input=getenv("TC4_LINK_INPUT");
+    const char mode=input?*input:0;
+    sampleCabinet(handle,raw,paused,keys,masks,result,mode,-1,false);
+}
+
+// No Link mapping or environment changes. Both seats use the same local
+// receiver, but consume independent motion, button edges and XInput slots.
+extern "C" __declspec(dllexport) void tc4testpoll(void* handle,int layout,int seat,int opening,
+        const int* keys,const unsigned* masks,TC4Input* result){
+    if(unsigned(seat)>1 || layout<1 || layout>4 || session().owners){*result={};return;}
+    const char mode=layout==1?(seat?'k':'m'):(seat?'2':'1');
+    sampleCabinet(handle,layout>=3?layout-2:0,2,keys,masks,result,mode,seat,opening!=0);
+}

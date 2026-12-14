@@ -1,0 +1,36 @@
+# Local builds and release artifacts
+/out/
+/dependencies/windows.zip
+/installer/*.exe
+/installer/*.sha256
+/installer/*.zip
+__pycache__/
+*.pyc
+*.pdb
+*.obj
+*.log
+
+# Private game data and player profiles
+*.chd
+*.ps2
+*.elf
+*.8g
+*.7d
+*.sav
+*.ini
+*.rom
+*.iso
+*.dmp
+*.vhd
+*.key
+.env
+sys256.zip
+vpn3-guest.dll
+boot.bin
+mc0/
+mc1/
+rom0/
+private-test/
+local-play/
+link-local-*/
+link-lan-*/
