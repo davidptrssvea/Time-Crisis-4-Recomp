@@ -1,44 +1,103 @@
-# Time Crisis 4 Recomp for Windows
+<div align="center">
 
-[Download the Windows installer](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/latest/download/Time-Crisis-4-Windows-Setup.exe) · [Releases and checksums](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/latest) · [Build from source](BUILD.md)
+# Time Crisis 4 Recomp
 
-This unofficial Windows project builds the game locally from your own supported arcade files. No arcade dump, BIOS or translated game executable is distributed here.
+**Two linked arcade cabinets on one Windows PC.**
 
-Run **Time-Crisis-4-Windows-Setup.exe**. Use 64-bit Windows with Direct3D 11 and a new, empty folder on a local disk with at least 5 GB free. Setup builds a private copy and leaves the input files in place. The first build can take several minutes. No manual compiler or Python installation is needed.
+Play the System 256 campaign solo, bring a friend for local co-op, or link two PCs over LAN.<br>
+Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dial in the glow of the **46-inch Deluxe cabinet**.
 
-## Files you supply
+**[Download for Windows](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/latest/download/Time-Crisis-4-Windows-Setup.exe)** · [Installation](#installation) · [Under the hood](#under-the-hood) · [All releases](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/latest) · [Build from source](BUILD.md)
 
-- An original TSF1-HA HDD CHD and either TSF1001 or TSF1002 version A49 .ps2 in one folder.
-- Your System 256 BIOS, r27v1602f.8g. Put it in that folder, in a bios subfolder, or select it with **Choose BIOS**. A sys256.zip containing the same file also works.
+</div>
 
-The current build checks exact file revisions. A recompressed disk or modified memory card may fail validation. Setup does not download replacements. If installation fails, select **Open log** and check for personal folder names before sharing the log.
+> **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
-## Play
+## Two players, two views
 
-Open **Play Time Crisis 4.exe** or your desktop shortcut. Choose Solo, Local co-op, Host LAN or Join LAN. Use the same build on both computers for LAN. Each machine needs its own installation.
+Pick **Local co-op** and the launcher starts two linked game windows. Each player gets their own viewpoint, controls, crosshair and cabinet profile. Use **Arrange windows** to line them up. With two PCs, choose **Host LAN** and **Join LAN** and share the host's local IPv4 address and connection code.
 
-Select **Game language** in the launcher before starting. English is the default on either A49 card. Japanese is optional. The selection is saved when you launch and applies to both local players. The launcher, setup and PC pause menu stay in English.
+| What you have | How to play |
+| --- | --- |
+| Two light guns | Choose **Two light guns (Raw Input)**. Pair P1 first, then P2. Calibrate each window separately in absolute mouse mode. |
+| Two mice | Raw Input keeps each mouse paired with its own player. |
+| Two XInput controllers | Use either stick to aim. RT or A fires, LT or B controls the pedal. |
+| One mouse | P1 takes the mouse. P2 can use a controller or the keyboard. |
 
-Press **5** for a credit, then **Enter** to start. Press **Esc** for settings. Both players can configure controls and use **Input Test** from Solo. Use the **Display** tab for 4:3 or 16:9 Arcade Safe 2.
+Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
-## Updates
+**At the mode select screen**, choose Link Play on the **right for P1** and on the **left for P2**. On LAN, both PCs need the same build and the host picks the starting chapter.
 
-Setup and the launcher check [GitHub Releases](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases) in the background when opened. You can install and play offline. The check requests public release information. It does not send game files, paths or settings. A green **Up to date / Check again** button confirms a successful check. Select it to check again. If the check fails, use **Check for updates** to retry.
+## Go wide without giving away the ambush
 
-- **New installation** — If Setup offers a newer version, select **Download** and choose a new file name. Once verified, close the old setup and run the saved file. **Install** always installs the version shown in the current window.
-- **Existing installation** — Open **Play Time Crisis 4.exe**. If an update is available, the launcher shows the version and the game displays a brief notice at startup. End your game session, select **Update available** and confirm. The launcher verifies the download, replaces the runtime files and restarts. Your data and settings stay in place.
-- **Manual update or older launcher** — Close the game and launcher. Extract **Time-Crisis-4-Update.zip** into the folder containing **Play Time Crisis 4.exe** and allow matching files to be replaced. Update both PCs before playing over LAN.
+A wider camera can reveal enemies waiting just outside the original picture. **16:9 Arcade Safe 2** widens the 3D view but holds back supported enemy models until they reach the original 4:3 boundary. Then the whole model appears, including the part still outside that boundary.
 
-## Local data
+The camera and aiming math change together. Corner gauges move to the edges, prompts stay centered, and light effects get their own widescreen treatment. The final battle has widescreen support too. Switch back to **4:3 Original** from the pause menu whenever you like.
 
-Settings, cabinet profiles and screenshots stay inside the install folder under system256. Back up profiles before removing your installation. Setup installs to an empty folder only. Keep your generated installation private, including the disk, BIOS modules and generated guest library.
+## Choose your cabinet
 
-## HD graphics
+| Display | What to look for |
+| --- | --- |
+| **TC4 SD · 29-inch FST** | A sharper direct-view CRT look with a more visible raster. |
+| **TC4 DX · 46-inch Projection** | Softer highlights and subtle scanlines inspired by the rear-projection Deluxe cabinet. |
+| **Royale CRT** | An original Direct3D 11 shader inspired by CRT-Royale, with separate beam, phosphor mask, bloom and diffusion effects. |
+| **Arcade, Soft, Sharp or Off** | Three more CRT looks, plus a clean view with the filter disabled. |
 
-New profiles start with HD UI, VSync, FXAA and 16× anisotropic filtering enabled. Saved graphics preferences take priority. Press Esc and open Display to change HD UI. This preference is saved per profile. Setup includes 45 HD interface sheets and an extended Solo Play portrait. The rest of the imagery comes from your arcade files. Select the internal rendering resolution separately.
+**Try the same scene twice.** Pause at the airport, switch between SD and DX, and watch the lettering against the sky. Both cabinet presets preserve the selected rendering resolution.
 
-## Offline setup
+- **Original, 720p, 1080p and 4K** internal rendering presets, independent of the CRT effect.
+- **HD UI** with 45 interface sheets. The HUD artwork uses vector paths rendered at five times the original width and height, keeping the game's original layout and animation.
+- **HD UI, VSync, FXAA and 16× anisotropic filtering** enabled on fresh profiles. Change them in **Esc → Display**. Your preferences survive the next launch.
 
-The installer contains its own build tools. PS2Recomp translates the program on your card and LLVM-MinGW builds the local guest library. Setup removes the temporary compiler files when finished. No arcade dump, BIOS or prebuilt guest library is included in the release.
+## Hear the guide up close
 
-This release is unsigned. Compare the SHA-256 digest with the release manifest before installing. The companion source archive includes BUILD.md and separate checksums for its contents.
+The arcade cabinet put a dedicated voice speaker in front of the player. Enable **Guide speaker (close voice)** to bring those calls forward between your stereo speakers. The mixer gently lowers the background during speech and restores it as the voice fades. Separate sliders control music, voices, effects and master volume.
+
+## Skip straight to the fight
+
+Start from the opening sequence, jump into **any of the nine areas across three stages**, or go directly to the **final battle**. In Solo, open **Esc → Chapters** to change chapters without reopening the game. Turn on **Practice Mode** for unlimited lives and repeat the boss encounters at the airport, in the laboratory or in the finale.
+
+Choose **English or Japanese** in the launcher. English is the default on either supported memory card. The installer, launcher and PC pause menu stay in English.
+
+## Installation
+
+Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder with at least **5 GB free**. You don't need a separate Python installation or compiler.
+
+1. Put your original **TSF1-HA HDD CHD** and a **TSF1001 or TSF1002 A49** memory card (`.ps2`) in one folder.
+2. Add your System 256 BIOS (`r27v1602f.8g`) there or in a `bios` subfolder. You can also use **Choose BIOS** or supply a `sys256.zip` containing the same file.
+3. Run **Time-Crisis-4-Windows-Setup.exe**. Select the input folder and a different, empty destination. The first compilation can take several minutes.
+4. Open **Play Time Crisis 4.exe**. For a first run, choose **Solo** in the launcher and **Solo Play** in the game.
+
+| Default controls | Coin | Start | Aim | Shoot | Pedal |
+| --- | --- | --- | --- | --- | --- |
+| P1 mouse | 5 | Enter | Mouse | Left click | Right click |
+| P2 keyboard in local co-op | 6 | 2 | Arrow keys | Right Ctrl | Right Shift |
+| XInput | View | Start | Either stick | RT / A | LT / B |
+
+Setup checks exact revisions and leaves the input files untouched. A recompressed disk or modified card may fail validation. If setup fails, select **Open log** and remove personal folder names before sharing it.
+
+## Under the hood
+
+**What gets recompiled?** Setup runs a modified [PS2Recomp toolchain](dependencies/BASELINES.md) on the program from your A49 card. It generates C++ and uses LLVM-MinGW to build a native Windows game library locally. The runtime provides the System 256 hardware services that the translated code expects. The installer removes its temporary compiler files once the build finishes.
+
+| Engineering detail | How it works |
+| --- | --- |
+| [Two-cabinet Link Play](system256/tc4-link/linknet.py) | Local cabinets exchange data through a pair of shared ring buffers. Over LAN, each PC mirrors its side of the link. |
+| [Camera](system256/arcade-safe-r13/tc4_camera.inl) and [visibility](system256/arcade-safe-r13/tc4_safe.inl) | The runtime adjusts the main projection and mesh visibility tests separately. It can hold early draw calls for an enemy and replay them together as the model enters view. |
+| [HD interface](system256/royale/tc4_ui.cpp) | The renderer identifies HUD textures and binds high-resolution replacements at draw time. The game's graphics memory and original texture coordinates stay intact. |
+| [Shader cache](tc4_shader_cache.py) | Each cabinet starts with a cache of **1,436 compiled shaders** gathered across the campaign, reducing the work needed when effects first appear. |
+| [Audio timing](system256/tc4_tempo.h) and [guide speaker](system256/tc4_guide.h) | The audio producer adjusts tempo while preserving pitch to absorb frame-time spikes. The output callback reads 48 kHz stereo frames from a ring buffer. The guide has a separate mix path. |
+
+Explore the [build guide](BUILD.md), [upstream projects and revisions](dependencies/BASELINES.md), [third-party notices](installer/notices-review) and [license](LICENSE). The **Time-Crisis-4-Source.zip** release asset includes the complete offline build dependencies.
+
+## Updates and local data
+
+Setup and the launcher check [GitHub Releases](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases) in the background. You can install and play offline. The check requests public release information without sending game files, paths or settings.
+
+- **Already installed?** End your session and select **Update available** in the launcher. Confirm the download. The launcher checks its SHA-256 digest, updates the program files and restarts. A green **Up to date / Check again** button confirms a successful check.
+- **Older launcher?** Close the game and launcher. Extract **Time-Crisis-4-Update.zip** into the folder containing **Play Time Crisis 4.exe** and allow matching files to be replaced.
+- **Installing from an older setup?** Select **Download** if offered, then close the old setup and run the verified download. **Install** installs the version shown in the current window.
+
+The release is unsigned. Compare manual downloads with **SHA256SUMS.txt**. Settings, cabinet profiles and screenshots live under `system256` in the installation folder. Back up profiles before uninstalling. Keep your generated installation private.
+
+**No arcade dump, BIOS or prebuilt game library is included in this repository or its releases.**
