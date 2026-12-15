@@ -196,7 +196,9 @@ namespace
         settings.secondCabinet = std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2';
         settings.sensitivity[settings.secondCabinet]=vpn3::setting("VPN3_SENSITIVITY",100,10,300);
         settings.cabinetOutputs=vpn3::setting("VPN3_CABINET_OUTPUTS",0,0,1)!=0;
-        settings.keyboardOnly = std::getenv("TC4_LINK_INPUT") && *std::getenv("TC4_LINK_INPUT")=='k';
+        const char* inputMode=std::getenv("TC4_LINK_INPUT");
+        settings.keyboardOnly = inputMode && (*inputMode=='k' || *inputMode=='K');
+        if(!settings.secondCabinet) settings.extraBindings=KzgsPauseSettings::firstKeyboard;
         for (auto *buttons : {&settings.p1Buttons,&settings.p2Buttons}) {
             uint32_t usedButtons=0;
             for (size_t i=0;i<buttons->size();++i) {
@@ -212,8 +214,8 @@ namespace
         auto valid=[](auto keys,bool keyboard){
             for(size_t i=0;i<keys.size();++i){
                 const int key=keys[i];
-                if(i==vpn3::NextWeapon && !key)continue;
-                if(!vpn3::validBinding(key) || (keyboard && (key<0 || (key>=262 && key<=265))))return false;
+                if(!key && (i==vpn3::NextWeapon || (!keyboard && i>=vpn3::AimLeft)))continue;
+                if(!vpn3::validBinding(key) || (keyboard && key<0))return false;
                 if(std::find(keys.begin(),keys.begin()+i,key)!=keys.begin()+i)return false;
             }
             return true;
@@ -250,6 +252,7 @@ namespace
     // Numbering is shared with the launcher. Each local cabinet gets half the desktop.
     int tc4WindowMode()
     {
+        if (vpn3::splitScreen() != vpn3::SplitScreen::Off) return 0;
         if (std::getenv("TC4_LINK_WINDOW_TEST")) return 2;
         const int mode = vpn3::setting("VPN3_WINDOW_MODE", 0, 0, 2);
         return (mode == 1 && std::getenv("TC4_LINK_LOCAL")) ? 0 : mode;
@@ -266,6 +269,11 @@ namespace
             const auto origin = GetMonitorPosition(monitor);
             const int w = GetMonitorWidth(monitor) / 2, h = GetMonitorHeight(monitor);
             const bool right = vpn3::setting("TC4_LINK_SIDE", 1, 1, 2) == 2;
+            if (vpn3::splitScreen() != vpn3::SplitScreen::Off) {
+                SetWindowSize(right ? GetMonitorWidth(monitor) - w : w, h);
+                SetWindowPosition(int(origin.x) + (right ? w : 0), int(origin.y));
+                return;
+            }
             const int height = std::min(h - 80, w * 9 / 16);
             SetWindowSize(std::max(320, w - (mode == 2 ? 18 : 0)), std::max(240, height));
             SetWindowPosition(int(origin.x) + (right ? w : 0) + (mode == 2 ? 9 : 0),
@@ -1732,7 +1740,7 @@ bool PS2Runtime::initialize(const char *title)
         if (probePresentSize)
         {
             const auto &resolution = vpn3::selectedResolution();
-            InitWindow(resolution.width, resolution.height, title);
+            InitWindow(vpn3::splitScreen() == vpn3::SplitScreen::Off ? resolution.width : resolution.width / 2, resolution.height, title);
         }
         else
 #endif
@@ -4669,22 +4677,22 @@ void PS2Runtime::run()
         m_gs.setDebugHistoryPaused(true);
     const int practiceChapter = tc4Cabinet ? 0 : vpn3PracticeChapter();
     const bool freePlay = tc4Cabinet ? tc4FreePlay() : (practiceChapter || std::getenv("VPN3_FREE_PLAY") != nullptr);
-    std::array<int, 7> bindings{};
 #ifdef PS2X_HAVE_KZGS
+    std::array<int, vpn3::ControlCount> bindings{};
     for (size_t action = 0; action < bindings.size(); ++action)
     {
         const auto &control = vpn3::controlBindings[action];
         bindings[action] = vpn3::setting(control.environment, control.defaultKey, -5, 348);
     }
 #else
-    bindings = {vpn3::setting("VPN3_BIND_SHOOT", -1, -7, 348),
+    std::array<int, 11> bindings = {vpn3::setting("VPN3_BIND_SHOOT", -1, -7, 348),
                 vpn3::setting("VPN3_BIND_RELOAD", -2, -7, 348),
                 vpn3::setting("VPN3_BIND_COIN", KEY_FIVE, -7, 348),
                 vpn3::setting("VPN3_BIND_START", KEY_ENTER, -7, 348),
                 vpn3::setting("VPN3_BIND_FULLSCREEN", KEY_F11, -7, 348),
                 vpn3::setting("VPN3_BIND_SCREENSHOT", KEY_F12, -7, 348)};
 #endif
-    const auto &[shootBinding, reloadBinding, coinBinding, startBinding, fullscreenBinding, screenshotBinding, nextWeaponBinding] = bindings;
+    const auto &[shootBinding, reloadBinding, coinBinding, startBinding, fullscreenBinding, screenshotBinding, nextWeaponBinding, aimLeft, aimUp, aimDown, aimRight] = bindings;
     bool gpuPresentation = false;
 
 #ifdef PS2X_HAVE_KZGS
@@ -4733,7 +4741,7 @@ void PS2Runtime::run()
     vpn3::DesktopSight desktopSight;
     const char* inputMode=std::getenv("TC4_LINK_INPUT");
     const char mode=inputMode?*inputMode:0;
-    const bool fixedPad=mode=='1'||mode=='2'||mode=='k';
+    const bool fixedPad=mode=='1'||mode=='2'||mode=='k'||mode=='K';
     const bool rawRequested=std::getenv("VPN3_RAW_MOUSE") || (hiddenProbe && std::getenv("VPN3_TEST_RAW_MOUSE"));
 #endif
     const uint64_t pauseTestTick = hiddenProbe
@@ -5177,6 +5185,7 @@ void PS2Runtime::run()
                 pauseState.editSecond=pauseSettings.secondCabinet;
                 if(pauseTestTick && !chapterLink && std::getenv("TC4_TEST_DUAL"))
                     pauseState.chooseTest=true;
+                pauseState.p1Keyboard=mode=='K';
                 pauseState.p2Keyboard=pauseSettings.localProfiles ?
                     (!mode || (mode!='r' && mode!='d' && mode!='s')) : pauseSettings.keyboardOnly;
                 if(pauseTestTick && pauseSettings.localProfiles) {
@@ -5320,7 +5329,7 @@ void PS2Runtime::run()
                             pauseTestResumeX = (pauseTestRetry || std::getenv("TC4_TEST_CHAPTER_TAB")) ? capture.retryX : pauseTestQuit ? capture.quitX : capture.resumeX;
                             pauseTestResumeY = (pauseTestRetry || std::getenv("TC4_TEST_CHAPTER_TAB")) ? capture.retryY : pauseTestQuit ? capture.quitY : capture.resumeY;
                             if(pauseState.chooseTest && std::getenv("TC4_TEST_DUAL")){
-                                pauseState.testLayout=vpn3::setting("TC4_TEST_DUAL",1,1,5);
+                                pauseState.testLayout=vpn3::setting("TC4_TEST_DUAL",1,1,6);
                                 pauseState.chooseTest=false;
                                 pauseState.inputTest=true;
                                 pauseTestResumeX=-1;
@@ -5492,7 +5501,7 @@ void PS2Runtime::run()
         if (gpuPresentation)
         {
 #ifdef PS2X_HAVE_KZGS
-            if (arcadePlay && ((rawMode && fullscreenBinding<0) || IsWindowFocused()) && bindingPressed(fullscreenBinding))
+            if (arcadePlay && vpn3::splitScreen() == vpn3::SplitScreen::Off && ((rawMode && fullscreenBinding<0) || IsWindowFocused()) && bindingPressed(fullscreenBinding))
             {
                 activeWindowMode = activeWindowMode == 2 ? preferredFullscreen : 2;
                 pauseSettings.windowMode = activeWindowMode;
@@ -5542,7 +5551,7 @@ void PS2Runtime::run()
             const double pixelHeight = GetRenderHeight();
             const auto view = vpn3::lightgunFrame(static_cast<int>(pixelWidth), static_cast<int>(pixelHeight),
                                                   vpn3::lightgunBorderStrength());
-            if (view.white)
+            if (view.width > 0)
             {
                 const double xScale = screenWidth / pixelWidth;
                 const double yScale = screenHeight / pixelHeight;
@@ -5569,7 +5578,7 @@ void PS2Runtime::run()
             }
 #endif
 #if defined(PS2X_HAVE_KZGS) && defined(_WIN32)
-            if(rawMode==3)pointer={dstRect.x+device.x*dstRect.width,dstRect.y+device.y*dstRect.height};
+            if(rawMode==3)pointer={vpn3::framePoint(dstRect.x,dstRect.width,device.x),vpn3::framePoint(dstRect.y,dstRect.height,device.y)};
             else if(rawMode)pointer={device.x*screenWidth,device.y*screenHeight};
 #endif
             const vpn3::Viewport viewport{dstRect.x, dstRect.y, dstRect.width, dstRect.height};

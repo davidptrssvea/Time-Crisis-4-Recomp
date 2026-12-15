@@ -35,13 +35,11 @@
                 const double sw=std::max(1,GetScreenWidth()),sh=std::max(1,GetScreenHeight());
                 const double rw=std::max(1,GetRenderWidth()),rh=std::max(1,GetRenderHeight());
                 // A paused title screen may still be 4:3 while the chosen game mode is wide.
-                const int oldAspect=vpn3::lightgunAspectWidth().exchange(d.wide?16:4);
-                const auto border=vpn3::lightgunFrame(int(rw),int(rh),vpn3::lightgunBorderStrength());
-                vpn3::lightgunAspectWidth().store(oldAspect);
+                const auto border=vpn3::lightgunFrame(int(rw),int(rh),vpn3::lightgunBorderStrength(),d.wide?16:4);
                 const double aspect=d.wide?16./9.:4./3.;
                 const double h=std::min(sh,sw/aspect),w=h*aspect;
                 vpn3::Viewport view{(sw-w)*.5,(sh-h)*.5,w,h};
-                if(border.white)view={border.x*sw/rw,border.y*sh/rh,border.width*sw/rw,border.height*sh/rh};
+                if(border.width>0)view={border.x*sw/rw,border.y*sh/rh,border.width*sw/rw,border.height*sh/rh};
                 d.x=float(view.x/sw);d.y=float(view.y/sh);d.w=float(view.width/sw);d.h=float(view.height/sh);
                 auto sample=[&](int index, const TC4Input& device, char mode, int rawMode,
                                 bool autoPad, bool dedicatedPad, const auto& keys) {
@@ -50,7 +48,7 @@
                     const auto& pad=pads[0];
                     const auto stick=pad.stick(assigned);
                     const bool padReady=autoPad && focused && pad.index>=0;
-                    d.showKeys=mode=='k';
+                    d.showKeys=mode=='k'||mode=='K';
                     d.showMouse=!dedicatedPad;
                     d.showPad=dedicatedPad || autoPad;
                     d.mouse=rawMode?device.physical|device.rawPressed:0;
@@ -72,7 +70,7 @@
                         if(padAction(i,false))held|=bit;
                         if(padAction(i,true))edges|=bit;
                     }
-                    for(int i=0;i<vpn3::ControlCount;++i){
+                    for(int i=0;i<vpn3::AimLeft;++i){
                         if(!keys[i] || ((i<4 || i==vpn3::NextWeapon) && (rawMode || dedicatedPad)))continue;
                         if(layout==2 && i>=4 && keys[i]<0)continue;
                         const int key=keys[i];
@@ -92,7 +90,7 @@
 
                     d.active=(rawMode || dedicatedPad)?device.active:focused;
                     d.source=rawMode==3?"Sinden  /  White frame":rawMode==1?"Raw Input  /  Light gun":rawMode?"Raw Input  /  Mouse":
-                        mode=='k'?(device.connected?"Keyboard + XInput":"Keyboard"):
+                        d.showKeys?(device.connected?"Keyboard + XInput":"Keyboard"):
                         dedicatedPad?(device.motion?"Gamepad + gyro":"Gamepad"):testPad?"Gamepad":"Mouse + keyboard";
                     d.setup=device.setup!=0;
                     d.status=device.setup<0?"Raw Input unavailable":
@@ -103,7 +101,7 @@
                         seat.point=vpn3::gyro_aim(vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide),device.turnX,device.turnY,device.center,d.wide);
                         p={view.x+seat.point.x*view.width,view.y+seat.point.y*view.height};
                     }else{
-                        if(rawMode==3)p={view.x+device.x*view.width,view.y+device.y*view.height};
+                        if(rawMode==3)p={vpn3::framePoint(view.x,view.width,device.x),vpn3::framePoint(view.y,view.height,device.y)};
                         else if(rawMode)p={device.x*sw,device.y*sh};
                         offset=index?vpn3::Point{double(peerSight.dx),double(peerSight.dy)}:
                             vpn3::Point{double(pauseSettings.mouseAimOffsetX),double(pauseSettings.mouseAimOffsetY)};
@@ -143,11 +141,11 @@
                         unsigned padMasks[vpn3::PadActionCount]{};
                         for(int j=0;j<vpn3::PadActionCount;++j)
                             padMasks[j]=vpn3::padActionMask(buttons,static_cast<vpn3::PadAction>(j));
-                        const auto& keys=pauseSettings.keysFor(i!=0,layout==1 && i==1);
+                        const auto& keys=pauseSettings.keysFor(i!=0,layout==6 || (layout==1 && i==1));
                         TC4Input sampleInput{};
                         tc4testpoll(GetWindowHandle(),layout,i,int(opening),keys.data(),padMasks,pauseSettings.sensitivity[i],&sampleInput);
-                        const char type=layout==1?(i?'k':'m'):(i?'2':'1');
-                        const int raw=layout>=3?layout-2:0;
+                        const char type=layout==6?'K':layout==1?(i?'k':'m'):(i?'2':'1');
+                        const int raw=layout>=3 && layout<=5?layout-2:0;
                         sample(i,sampleInput,type,raw,false,!raw && type!='m',keys);
                     }
                 }

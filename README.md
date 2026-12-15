@@ -15,14 +15,23 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 ## Two players, two views
 
-Pick **Local co-op** and the launcher starts two linked game windows. Each player gets their own viewpoint, controls, crosshair and cabinet profile. New local P2 profiles have audio enabled. If an older profile is muted, the launcher offers to turn it on once. Adjust each window separately under **Esc > Audio > Master volume**. Use **Arrange windows** to line them up. With two PCs, choose **Host LAN** and **Join LAN** and share the host's local IPv4 address and connection code.
+Pick **Local co-op** and the launcher starts two linked game windows. Each player gets their own viewpoint, controls, crosshair and cabinet profile. New local P2 profiles have audio enabled. If an older profile is muted, the launcher offers to turn it on once. Adjust each window separately under **Esc > Audio > Master volume**. Use **Arrange windows** to line them up.
+
+**One screen, two players.** In **Local co-op → Window mode**, choose **Fullscreen Split-Screen (Fit)** for the original proportions with black bars or **Fullscreen Split-Screen (Fill)** to stretch each view across its half of the primary display. Both views keep their own sights and Sinden frames. Set the layout in the launcher before starting. F11 is disabled for this pair so the views stay together. Alt+Tab releases both windows.
+
+**Arcade cabinets.** The launcher has a compact layout for 640×480 desktops. Under **Arcade settings → Startup**, choose **Solo** or **Local co-op** to start directly with saved controls. Hold **Shift** while opening the game to get back to the launcher. Select **Launcher** to restore normal startup.
+
+**Two PCs.** Choose **Host LAN** and **Join LAN** and share the host's local IPv4 address and connection code.
 
 | What you have | How to play |
 | --- | --- |
 | Two light guns | Choose **Two light guns (Raw Input)**. Pair P1 first, then P2. Calibrate each window separately in absolute mouse mode. |
 | Two mice | Raw Input keeps each mouse paired with its own player. |
 | Two gamepads | Use either stick to aim. RT or A fires, LT or B controls the pedal. |
+| Shared keyboard | P1 uses WASD, left Ctrl, left Shift, 5 and Enter. P2 uses the arrow keys, right Ctrl, right Shift, 6 and 2. |
 | One mouse | P1 takes the mouse. P2 can use a controller or the keyboard. |
+
+**Shared keyboard** — Select this under **Local co-op → Controls**. Open **Esc → Controls**, choose the player, then select **Keyboard** under **Bindings**. You can remap all four aiming directions, shoot, pedal, coin, start and next weapon. Choose different keys for each player. Both maps can be configured from Solo and checked under **Input Test → Shared keyboard**.
 
 **Playing with light guns?** Choose **Light gun (Raw Input)** in Solo or **Two light guns (Raw Input)** for local co-op. During Raw Input play the Windows pointer stays inside the focused game window, so a mouse-button pedal is less likely to click the desktop when you aim past the edge. Pause or switch windows to release the pointer. To hide the aiming overlay, choose **Esc → Controls → Player 1 or Player 2 → Crosshair → Off**.
 
@@ -32,7 +41,7 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **Next weapon** — Bind this optional action under **Controls** or **Gamepad** for either player. Press once to cycle available weapons in regular combat, even out of cover. Leave it unassigned for the original controls. Scripted equipment stays under game control.
 
-**Game-driven recoil** — Enable **Game-driven recoil (MAME outputs)** under **Esc → Controls** to send shot events to a compatible local output client. The game identifier is `timecrs4`. In local co-op enable it in the P1 window for both players. The loopback connection on port 8000 carries separate `P1_GunRecoil` and `P2_GunRecoil` signals. This option starts off.
+**Game-driven recoil** — Enable **Game-driven recoil (MAME outputs)** under **Esc → Controls** to send shot events to a compatible local output client. The game identifier is `timecrs4`. In local co-op enable it in the P1 window for both players. The loopback connection on port 8000 carries separate `P1_GunRecoil` and `P2_GunRecoil` signals. This option starts off. If you see zeros, play part of a stage, then open **Report** in the launcher to check for a TCP connection and recorded output events. The counts are sampled, so they show a lower bound.
 
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
@@ -59,7 +68,7 @@ The camera and aiming math change together. Corner gauges move to the edges, pro
 
 ## Choose your window mode
 
-**Borderless** fills the screen by default. Choose **Fullscreen** for monitor fullscreen or **Windowed** for a normal desktop window. Set **Window mode** in the launcher or under **Esc → Display** and resume. **F11** switches between a window and your current full-screen mode. Local co-op tiles two borderless windows by default and offers Windowed as an alternative. The display shape and internal resolution are independent of window mode.
+**Borderless** fills the screen by default. Choose **Fullscreen** for monitor fullscreen or **Windowed** for a normal desktop window. Set **Window mode** in the launcher or under **Esc → Display** and resume. **F11** switches between a window and your current full-screen mode. Local co-op defaults to tiled borderless windows. It also offers Windowed and both Fullscreen Split-Screen layouts. The display shape and internal resolution are independent of window mode.
 
 ## Choose your cabinet
 

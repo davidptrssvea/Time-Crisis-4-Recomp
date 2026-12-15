@@ -55,6 +55,8 @@ def pause_environment(path):
         numeric["p2_" + action] = numeric["p1_" + action] = range(18)
     for action in ("shoot", "reload", "coin", "start", "fullscreen", "screenshot", "next_weapon"):
         numeric[action] = numeric["keys_" + action] = range(-5, 349)  # runtime validates unique key codes
+    for action in ("aim_left", "aim_up", "aim_down", "aim_right"):
+        numeric["keys_" + action] = range(1, 349)
     for name, valid in numeric.items():
         try:
             number = int(values[name])

@@ -38,6 +38,11 @@ def host_ips():
 class Launcher:
     def __init__(self, root, initial="local"):
         self.root = root
+        # Keep the action bar on screen on 640x480 cabinets.
+        self.compact = root.winfo_screenheight() <= 720 or root.winfo_screenwidth() <= 800
+        if self.compact:
+            root.tk.call("tk", "scaling", 1.1)
+        self.direct = False
         root.title("Time Crisis 4   •   Solo & Link Play")
         root.configure(background="#101928")
         root.resizable(False, False)
@@ -61,7 +66,7 @@ class Launcher:
         self.preferences = read_settings(PREFS)
         self.remote_code = ""
         self.buttons = {}
-        area = tk.Frame(root, bg="#101928", padx=26, pady=22)
+        area = tk.Frame(root, bg="#101928", padx=8 if self.compact else 26, pady=4 if self.compact else 22)
         area.pack()
 
         def label(value="", size=11, color="#dfefff", **opts):
@@ -85,7 +90,7 @@ class Launcher:
                 relief="flat",
                 bd=0,
                 padx=9,
-                pady=8,
+                pady=3 if self.compact else 8,
                 fg="white",
                 bg="#bd3146" if primary else "#25344c",
                 activebackground="#3c5676",
@@ -95,8 +100,8 @@ class Launcher:
 
         self.updates = updates.UpdateBar(area, self)
         header = tk.Frame(area, bg="#101928")
-        header.pack(fill="x", pady=(0, 12))
-        tk.Label(header, text="Solo & Link Play", font=("Segoe UI", 23, "bold"),
+        header.pack(fill="x", pady=(0, 2 if self.compact else 12))
+        tk.Label(header, text="Solo & Link Play", font=("Segoe UI", 13 if self.compact else 23, "bold"),
                  bg="#101928", fg="#dfefff").pack(side="left")
         self.arcade = play.arcade_choices(self.preferences)
         self.make_button = button
@@ -142,6 +147,7 @@ class Launcher:
         tk.Label(language_row, text="Window mode", fg="#9fb6d3", bg="#101928",
                  font=("Segoe UI", 10)).pack(side="left", padx=12)
         self.window_mode = ttk.Combobox(language_row, state="readonly", width=14, font=("Segoe UI", 10))
+        self.window_mode.configure(width=27)
         self.window_mode.pack(side="right", expand=True, fill="x")
         self.network = tk.Frame(area, bg="#101928")
         self.host_label = tk.Label(self.network, fg="#9fb6d3", bg="#101928", font=("Segoe UI", 10))
@@ -176,6 +182,11 @@ class Launcher:
         self.width = self.pad.winfo_reqwidth()
         self.notice.configure(wraplength=self.width, width=1)
         self.how.configure(wraplength=self.width, width=1)
+        if self.compact:
+            self.how.configure(height=2, font=("Segoe UI", 9), pady=0)
+            self.notice.configure(font=("Segoe UI", 9), height=2)
+            for child in area.pack_slaves():
+                child.pack_configure(pady=0)
         self.select(initial)
         root.after(100, self.poll)
 
@@ -205,6 +216,7 @@ class Launcher:
                 "Two light guns (Raw Input)",
                 "Two mice (Raw Input)",
                 "Two Sinden light guns (per-window borders)",
+                "Shared keyboard (P1 and P2)",
             )
         else:
             self.pad["values"] = ("Mouse and keyboard", "Gamepad (stick / gyro)", "Light gun (Raw Input)", "Mouse (Raw Input)")
@@ -215,7 +227,7 @@ class Launcher:
             self.token.configure(state="readonly" if host else "normal")
             self.copy.grid() if host else self.copy.grid_remove()
         choice = self.preferences.get(m)
-        self.pad.current(int(choice) if choice in ("1", "2", "3") or (m == "local" and choice == "4") else 0)
+        self.pad.current(int(choice) if choice in ("1", "2", "3") or (m == "local" and choice in ("4", "5")) else 0)
         self.aspect.current(0)
         self.res.current(0)
         self.instructions()
@@ -229,7 +241,7 @@ class Launcher:
         win.transient(self.root)
         win.resizable(False, False)
         bg = "#101928"
-        win.configure(bg=bg, padx=22, pady=18)
+        win.configure(bg=bg, padx=12, pady=5 if self.compact else 18)
 
         def label(text, size=10, color="#dfefff"):
             return tk.Label(win, text=text, font=("Segoe UI", size), fg=color, bg=bg, justify="left")
@@ -249,15 +261,26 @@ class Launcher:
         difficulty = field(3, "Difficulty", play.DIFFICULTY, int(self.arcade["difficulty"]))
         lives = field(4, "Starting lives", play.LIVES, play.LIVES.index(self.arcade["lives"]))
 
+        direct = tk.StringVar(value=self.preferences.get("direct_start", "off"))
+        for col, value in enumerate(("off", "solo", "local")):
+            if col == 0:
+                quick = tk.Frame(win, bg=bg)
+                quick.grid(row=5, columnspan=2, sticky="w")
+                tk.Label(quick, text="Startup", fg="#9fb6d3", bg=bg).pack(side="left", padx=(0, 10))
+            ttk.Radiobutton(quick, text=("Launcher", "Solo", "Local co-op")[col],
+                            variable=direct, value=value).pack(side="left", padx=4)
+        label("Hold Shift at startup to return to the launcher.", 9, "#9fb6d3").grid(row=6, columnspan=2, sticky="w")
+
         def save():
-            changes = dict(free_play=str(credit.current()), difficulty=str(difficulty.current()),
+            changes = dict(direct_start=direct.get(), free_play=str(credit.current()), difficulty=str(difficulty.current()),
                            lives=lives.get(), game_language=tuple(play.LANGUAGES)[self.language.current()])
             try:
                 play.save_choices(PREFS, changes)
             except OSError as exc:
                 messagebox.showerror("Could not save arcade settings", str(exc), parent=win)
                 return
-            self.arcade.update(changes)
+            self.preferences.update(changes)
+            self.arcade.update(play.arcade_choices(changes))
             self.instructions()
             win.destroy()
 
@@ -267,16 +290,16 @@ class Launcher:
             self.toggle(operator=True)
 
         bar = tk.Frame(win, bg=bg)
-        bar.grid(row=5, columnspan=2, sticky="ew", pady=(14, 18))
+        bar.grid(row=7, columnspan=2, sticky="ew", pady=4 if self.compact else 14)
         self.make_button(bar, "Save settings", save, True).pack(side="right")
         self.make_button(bar, "Cancel", win.destroy).pack(side="right", padx=8)
-        ttk.Separator(win).grid(row=6, columnspan=2, sticky="ew")
-        label("Cabinet diagnostics", 13).grid(row=7, columnspan=2, sticky="w", pady=(14, 4))
+        ttk.Separator(win).grid(row=8, columnspan=2, sticky="ew")
+        label("Cabinet diagnostics", 13).grid(row=9, columnspan=2, sticky="w", pady=3 if self.compact else 12)
         label("Opens a separate Solo session. Use Up / Down and Enter.\n"
               "Quit via Esc. Changes in Test Menu are temporary.\n"
               "Link and battery warnings can appear on PC.", 10, "#9fb6d3").grid(
-                  row=8, columnspan=2, sticky="w")
-        self.make_button(win, "Open Test Menu", service).grid(row=9, columnspan=2, sticky="w", pady=(10, 0))
+                  row=10, columnspan=2, sticky="w")
+        self.make_button(win, "Open Test Menu", service).grid(row=11, columnspan=2, sticky="w", pady=(10, 0))
         win.bind("<Escape>", lambda event: win.destroy())
         win.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
@@ -302,7 +325,8 @@ class Launcher:
             keys = "P2    Arrow keys, right Ctrl and right Shift."
         if self.mode.get()=="solo":
             start = "Free Play is on. Press the pedal alone to start." if free else "Press 5 to insert a coin and Enter to start."
-            self.how.configure(text=f"{start} Select Solo Play in the game.\n\nPress Esc and choose Input Test to check your controls before playing.")
+            extra = "Esc for Input Test." if self.compact else "\nPress Esc and choose Input Test to check your controls before playing."
+            self.how.configure(height=2 if self.compact else 6, text=f"{start} Select Solo Play in the game.\n{extra}")
             return
         if local:
             lines = (
@@ -330,7 +354,16 @@ class Launcher:
                 lines.append("Use a separate absolute mouse device for each Sinden.")
             if self.pad.current() == 2:
                 lines.append("Use absolute mouse mode and calibrate each window separately.")
-        if free:
+        if local and self.pad.current() == 5:
+            lines = ["P1    WASD, left Ctrl and left Shift. 5 for coin, Enter to start.",
+                     keys, "Remap each player under Esc > Controls > Bindings > Keyboard."]
+        if self.compact:
+            if not local:
+                self.how.configure(text="", height=1)
+                return
+            self.how.configure(height=2)
+            lines = ["Free Play. " + lines[0] if free else lines[0]]
+        if free and not self.compact:
             lines.insert(0, "Free Play is on. Press the pedal alone to start.")
         self.how.configure(
             text="\n".join(lines + ["Choose Link Play on the right for P1 and on the left for P2."])
@@ -346,9 +379,12 @@ class Launcher:
                   "host": "link-lan-1", "join": "link-lan-2"}[mode]
         path = play.ROOT / "system256" / folder / play.SETTINGS
         saved = read_settings(path).get("window_mode", "0")
-        self.window_modes = ("0", "2") if mode == "local" else ("0", "1", "2")
+        self.window_modes = ("0", "2", "fit", "fill") if mode == "local" else ("0", "1", "2")
+        split = read_settings(PREFS).get("split_screen")
+        if mode == "local" and split in ("fit", "fill"):
+            saved = split
         labels = ("Borderless", "Fullscreen", "Windowed")
-        self.window_mode.configure(state="readonly", values=[labels[int(n)] for n in self.window_modes])
+        self.window_mode.configure(state="readonly", values=[labels[int(n)] if n.isdigit() else f"Fullscreen Split-Screen ({n.title()})" for n in self.window_modes])
         self.window_mode.current(self.window_modes.index(saved) if saved in self.window_modes else 0)
 
     def idle(self, msg=None):
@@ -456,15 +492,19 @@ class Launcher:
                 play.review_local_audio(PREFS, lambda: messagebox.askyesno(
                     "Player 2 audio", "Earlier versions muted Player 2 by default. Turn on Player 2 audio at 100%?",
                     detail="You can change this anytime in the second window under Esc > Audio > Master volume.", parent=self.root))
-            play.save_choices(PREFS, {mode: str(self.pad.current()),
-                                     "game_language": tuple(play.LANGUAGES)[self.language.current()]})
+            window = self.window_modes[self.window_mode.current()]
+            choices = {mode: str(self.pad.current()), "game_language": tuple(play.LANGUAGES)[self.language.current()]}
+            if mode == "local":
+                choices["split_screen"] = window if window in ("fit", "fill") else "off"
+            play.save_choices(PREFS, choices)
         except OSError as exc:
             self.status.set(f"Unable to save input settings. {exc}")
             return
         self.controls_changed()
         display = {k: v for k, v in (("resolution", RES[self.res.current()]),
                    ("arcade_safe", ASPECT[self.aspect.current()])) if v is not None}
-        display["window_mode"] = self.window_modes[self.window_mode.current()]
+        if window.isdigit():
+            display["window_mode"] = window
         self.stop.clear()
         self.tile.clear()
         self.report_requested.clear()
@@ -475,7 +515,7 @@ class Launcher:
         if mode == "solo":
             controls = (("a",), ("1",), ("r",), ("d",))[self.pad.current()]
         elif mode == "local":
-            controls = (("m", "k"), ("1", "2"), ("r", "r"), ("d", "d"), ("s", "s"))[self.pad.current()]
+            controls = (("m", "k"), ("1", "2"), ("r", "r"), ("d", "d"), ("s", "s"), ("K", "K"))[self.pad.current()]
             self.layout.configure(state="normal")
         else:
             controls = (("m", "m"), ("1", "1"), ("r", "r"), ("d", "d"))[self.pad.current()]
@@ -505,7 +545,10 @@ class Launcher:
                     self.preview_report(self.last_report)
                 continue
             if done:
-                if self.closing:
+                if self.direct and msg != "Session ended.":
+                    self.direct = False
+                    self.root.deiconify()
+                if self.closing or self.direct:
                     self.root.destroy()
                     return
                 if self.mode.get() == "host":
@@ -539,7 +582,17 @@ if __name__ == "__main__":
         app = tk.Tk()
         logo = play.ROOT / "TC4.ico"
         if logo.is_file(): app.iconbitmap(default=str(logo))
-        launcher = Launcher(app, "solo" if "--solo" in sys.argv else "local")
+        startup = read_settings(PREFS).get("direct_start")
+        direct = startup in ("solo", "local") and not ctypes.windll.user32.GetAsyncKeyState(0x10) & 0x8000
+        if direct:
+            app.withdraw()
+        launcher = Launcher(app, startup if direct else ("solo" if "--solo" in sys.argv else "local"))
+        if direct:
+            launcher.direct = True
+            launcher.toggle()
+            if not launcher.busy:
+                launcher.direct = False
+                app.deiconify()
         app.mainloop()
         if launcher.updates.restart:
             kernel.CloseHandle(ctypes.c_void_p(lock))

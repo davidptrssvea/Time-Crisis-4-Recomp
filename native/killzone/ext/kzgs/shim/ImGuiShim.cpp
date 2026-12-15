@@ -226,7 +226,7 @@ namespace
         {
             if (!key) return;
             const bool keyboard = menu.keyboardMap();
-            menu.unsupportedBinding = !vpn3::validBinding(key) || (keyboard && (key < 0 || (key >= 262 && key <= 265)));
+            menu.unsupportedBinding = !vpn3::validBinding(key) || (keyboard && key < 0);
             menu.conflict = vpn3::ControlCount;
             auto& bindings = frame.settings.keysFor(menu.editSecond, keyboard);
             const auto match = std::find(bindings.begin(), bindings.end(), key);
@@ -319,7 +319,10 @@ namespace
 	void DrawDisplay(KzgsPauseSettings& settings, float width)
 	{
 		ImGui::PushItemWidth(width);
-        if (std::getenv("TC4_LINK_LOCAL")) {
+        if (vpn3::splitScreen() != vpn3::SplitScreen::Off) {
+            ImGui::TextDisabled("Fullscreen Split-Screen (%s)  /  Change in launcher",
+                                vpn3::splitScreen()==vpn3::SplitScreen::Fit ? "Fit" : "Fill");
+        } else if (std::getenv("TC4_LINK_LOCAL")) {
             int tile = settings.windowMode == 2 ? 1 : 0;
             if (ImGui::Combo("Window mode", &tile, "Borderless\0Windowed\0"))
                 settings.windowMode = tile ? 2 : 0;
@@ -389,10 +392,10 @@ namespace
         if(current && !(settings.secondCabinet && std::getenv("TC4_LINK_LOCAL"))){
             ImGui::Checkbox("Game-driven recoil (MAME outputs)", &settings.cabinetOutputs);
         }
-        if(settings.localProfiles && menu.editSecond) {
-            int bank=menu.p2Keyboard ? 0 : 1;
+        if(settings.localProfiles) {
+            int bank=menu.keyboardMap() ? 0 : 1;
             if(ImGui::Combo("Bindings", &bank, "Keyboard\0Mouse / Raw Input\0"))
-                menu.p2Keyboard=bank==0;
+                (menu.editSecond ? menu.p2Keyboard : menu.p1Keyboard)=bank==0;
             if(!std::getenv("TC4_LINK_ID"))
                 ImGui::TextDisabled("Saved for local co-op.");
         } else if(!current || std::getenv("TC4_LINK_INPUT")) {
@@ -402,8 +405,9 @@ namespace
         ImGui::Spacing();
         auto& keys=settings.keysFor(menu.editSecond,menu.keyboardMap());
         for (const int action : {vpn3::Shoot,vpn3::Reload,vpn3::NextWeapon,vpn3::Coin,vpn3::Start,
-                                 vpn3::Fullscreen,vpn3::Screenshot})
+                                 vpn3::Fullscreen,vpn3::Screenshot,vpn3::AimLeft,vpn3::AimUp,vpn3::AimDown,vpn3::AimRight})
         {
+            if(action>=vpn3::AimLeft && !menu.keyboardMap()) break;
 			ImGui::PushID(action);
 			const auto label = BindingName(keys[action]) + "###binding";
 			if (ImGui::Button(label.c_str(), ImVec2(width, 0)))
@@ -417,7 +421,7 @@ namespace
 			ImGui::PopID();
 		}
 		ImGui::Spacing();
-		if (frame.menu.keyboardMap()) ImGui::TextDisabled("Arrow keys are reserved for aiming.");
+		if (frame.menu.keyboardMap()) ImGui::TextDisabled("Use separate keys for each player.");
 		
 	}
 
@@ -580,7 +584,8 @@ namespace
         };
         draw->AddRectFilled({0,0},size,IM_COL32(4,8,15,255));
         if(border.white)
-            draw->AddRectFilled({0,0},size,IM_COL32(255,255,255,255));
+            draw->AddRectFilled({left-border.white,top-border.white},
+                {left+width+border.white,top+height+border.white},IM_COL32(255,255,255,255));
         draw->AddRectFilled(at(0,0),at(W,H),IM_COL32(10,19,32,255));
         if(d.waiting){
             label(W*.5f,H*.5f-17,28,white,"Paused by the other player",.5f);
@@ -760,7 +765,7 @@ namespace
         constexpr const char* keys[]={"L","U","D","R"};
         const bool extra=d.showMouse||d.showKeys;
         const float split=d.showPad?W*.285f:W*.45f;
-        if(extra)strip(24,split,d.showMouse?"Mouse":"Arrows",d.showMouse?mice:keys,d.showMouse?5:4,d.showMouse?d.mouse:d.arrows);
+        if(extra)strip(24,split,d.showMouse?"Mouse":"Aim",d.showMouse?mice:keys,d.showMouse?5:4,d.showMouse?d.mouse:d.arrows);
         if(d.showPad)strip(extra?split+8:24,W-22,"Pad",buttons,16,((d.pad>>1)&8191u)|((d.pad>>2)&0xe000u));
         else if(d.lastKey)label(W-25,bottom+76,16,white,("Key    "+BindingName(d.lastKey)).c_str(),1);
         label(24,H-34,14,dim,d.wide?"16:9   Arcade Safe 2":"4:3   Original");
@@ -942,6 +947,7 @@ namespace
                     }
                 };
                 option(1,"P1 mouse   +   P2 keyboard or gamepad");
+                option(6,"Shared keyboard   /   Both players");
                 option(2,"Two gamepads   /   Gyro calibration");
                 option(3,"Two light guns   /   Raw Input");
                 option(4,"Two mice   /   Raw Input");
@@ -967,7 +973,7 @@ namespace
 					if (frame.menu.conflict != vpn3::ControlCount)
 						ImGui::TextWrapped("Already assigned to %s.", vpn3::controlBindings[frame.menu.conflict].label);
 					else if (frame.menu.unsupportedBinding)
-						ImGui::TextWrapped(frame.menu.keyboardMap() ? "Use a keyboard key. Arrows are reserved for aiming." : "Choose a letter, number, function key, navigation key or mouse button.");
+						ImGui::TextWrapped(frame.menu.keyboardMap() ? "Choose a keyboard key." : "Choose a letter, number, function key, navigation key or mouse button.");
 				}
 			}
 			else if (ImGui::BeginTabBar("Pause settings"))

@@ -65,6 +65,28 @@ def test_profiles(root):
             _, env = play.profile(side, True, 'test', 'r')
             assert 'VPN3_SENSITIVITY' not in env and 'VPN3_CABINET_OUTPUTS' not in env
         print('PASS: independent mouse gains, Sinden layout, cabinet outputs and optional bindings')
+        first = base / "link-local-1" / play.SETTINGS
+        first.write_text("keys_shoot=345\nkeys_coin=54\nkeys_reload=344\nkeys_start=50\n")
+        _, env = play.profile(1, True, "test", "K")
+        assert "VPN3_KEYS_SHOOT" not in env and "VPN3_KEYS_COIN" not in env
+        play.save_choices(first, {"keys_shoot": "74", "keys_aim_left": "65"})
+        _, env = play.profile(1, True, "test", "K")
+        assert env["VPN3_KEYS_SHOOT"] == "74" and env["VPN3_KEYS_AIM_LEFT"] == "65"
+        for split in ("fit", "fill", "off", "invalid"):
+            play.save_choices(prefs, {"split_screen": split})
+            for side in (1, 2):
+                _, env = play.profile(side, True, "test", "K")
+                assert env["TC4_LINK_INPUT"] == "K"
+                assert env.get("TC4_SPLIT_SCREEN") == (split if split in ("fit", "fill") else None)
+                _, env = play.profile(side, False, "test", "r")
+                assert "TC4_SPLIT_SCREEN" not in env
+            _, env = play.profile(1, False, "", "", home=base/"local-play")
+            assert "TC4_SPLIT_SCREEN" not in env
+        for width, height in ((640,480), (1365,767), (1920,1080), (3840,2160)):
+            left, right = play.split_rects(width, height)
+            assert left == (0, 0, width//2, height)
+            assert right == (left[2], 0, width-left[2], height)
+        print("PASS: exact split extents, shared keyboard and local-only split preferences")
         bad = dict(game_language='xx', free_play='true', lives='0', difficulty='9')
         assert play.arcade_choices(bad) == dict(game_language='en', free_play='0', lives='3', difficulty='2')
         for lives, level in [('1', '0'), ('7', '3'), ('9', '4')]:

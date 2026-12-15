@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <string_view>
 
 namespace vpn3
 {
@@ -35,15 +36,38 @@ inline std::atomic<int>& lightgunAspectWidth()
     return width;
 }
 
-inline LightgunFrame lightgunFrame(int width, int height, int strength)
+enum class SplitScreen { Off, Fit, Fill };
+
+inline SplitScreen splitScreen()
 {
-    if (!strength || width < 32 || height < 32)
+    static const auto mode = [] {
+        const auto* value = std::getenv("TC4_SPLIT_SCREEN");
+        if (!value || !std::getenv("TC4_LINK_LOCAL")) return SplitScreen::Off;
+        const std::string_view choice(value);
+        return choice == "fit" ? SplitScreen::Fit : choice == "fill" ? SplitScreen::Fill : SplitScreen::Off;
+    }();
+    return mode;
+}
+
+// One geometry for presentation, input sampling and the diagnostic grid.
+// Absolute devices report inclusive endpoints. Keep both inside the last pixel.
+inline double framePoint(double origin, double extent, double value)
+{
+    return origin + std::clamp(value * extent, 0., std::max(0., extent - 1.));
+}
+
+inline LightgunFrame lightgunFrame(int width, int height, int strength,
+    int ratioWidth = lightgunAspectWidth().load(std::memory_order_relaxed))
+{
+    const auto split = splitScreen();
+    if ((!strength && split == SplitScreen::Off) || width < 32 || height < 32)
         return {};
     const int unit = std::min(width, height);
-    const int black = std::max(1, (unit * 3 + 50) / 100);
-    const int white = std::max(1, (unit * strength * 2 + 5000) / 10000);
+    const int black = strength ? std::max(1, (unit * 3 + 50) / 100) : 0;
+    const int white = strength ? std::max(1, (unit * strength * 2 + 5000) / 10000) : 0;
     const int padding = black + white;
-    const int ratioWidth = lightgunAspectWidth().load(std::memory_order_relaxed);
+    if (split == SplitScreen::Fill)
+        return {black, white, padding, padding, width - 2 * padding, height - 2 * padding};
     const int ratioHeight = ratioWidth == 4 ? 3 : 9;
     const int scale = std::min((width - 2 * padding) / ratioWidth, (height - 2 * padding) / ratioHeight);
     const int imageWidth = ratioWidth * scale;

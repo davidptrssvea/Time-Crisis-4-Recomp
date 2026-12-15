@@ -10,7 +10,7 @@ struct CampaignInput {
     // the camera tracks in both cabinets. Count committed shots, including
     // automatic fire. A trigger edge, dry fire or reload is not a shot.
     bool tick(unsigned char* ram,unsigned state,int chapter,bool next){
-        if(!state || chapter<=0){
+        if(!state){
             previousState=0;
             return false;
         }
@@ -19,11 +19,18 @@ struct CampaignInput {
             std::memcpy(&value,ram+state+offset,sizeof(value));
             return value;
         };
+        // The script fingerprint only protects chapter changes. Operator settings
+        // or a different script revision must not silence an active cabinet.
+        if (chapter<=0 && (read(0x21f0)!=0x282470 || read(0x2260)-1u>=3u ||
+                          read(0x2264)-1u>=3u || read(0x2268)-1u>=2u)) {
+            previousState=0;
+            return false;
+        }
         const unsigned count=read(0x1e0);
         const bool shot=previousState==state && count>previousCount && count-previousCount<=4;
         previousState=state;
         previousCount=count;
-        if(!next)return shot;
+        if(!next || chapter<=0)return shot;
 
         // Only the four regular weapon slots. Leave special scenes, Continue,
         // ammo, fire cooldowns and pedal state entirely under game control.

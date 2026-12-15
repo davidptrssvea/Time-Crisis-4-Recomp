@@ -373,7 +373,7 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
     auto& link=session();
     XINPUT_GAMEPAD motionPad{};
     const int player=testSeat>=0?testSeat:int(link.role);
-    bool fromSDL=!raw && sampleMotion(mode,player,testSeat,paused,focused,motionPad,out);
+    bool fromSDL=!raw && mode!='K' && sampleMotion(mode,player,testSeat,paused,focused,motionPad,out);
     if(!raw && !mode && (!fromSDL || !out.motion)){previous=0;return;}
     if(raw){
         receiver.init(hwnd,raw,testSeat>=0);
@@ -415,18 +415,18 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
         out.physical=seat.held;
         readActions(keys,out.physical,pressed,out);
     }else if(focused){
-        if(mode=='k'){
-            auto down=[](int key){return GetAsyncKeyState(key)<0;};
-            out.x=(int(down(VK_RIGHT))-int(down(VK_LEFT)))*.68;
-            out.y=(int(down(VK_DOWN))-int(down(VK_UP)))*.68;
-            // Keep individual keyboard directions separate from stick and D-pad motion.
-            out.physical|=unsigned(down(VK_LEFT))<<18 | unsigned(down(VK_UP))<<19 |
-                          unsigned(down(VK_DOWN))<<20 | unsigned(down(VK_RIGHT))<<21;
+        if(mode=='k' || mode=='K'){
+            // Direction bindings follow the seven action keys, in diagnostic order.
+            auto down=[&](int direction){return GetAsyncKeyState(virtualKey(keys[7+direction]))<0;};
+            const int left=down(0),up=down(1),bottom=down(2),right=down(3);
+            out.x=(right-left)*.68;
+            out.y=(bottom-up)*.68;
+            out.physical|=unsigned(left | up<<1 | bottom<<2 | right<<3)<<18;
             readActions(keys,0,0,out);
             out.active=true;
         }
         XINPUT_STATE state{};
-        if(fromSDL || XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS){
+        if(mode!='K' && (fromSDL || XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS)){
             padSample(fromSDL?motionPad:state.Gamepad,masks,out);
             out.active=true;
         }
@@ -445,9 +445,9 @@ extern "C" __declspec(dllexport) void tc4poll(void* handle,int raw,int paused,co
 // receiver, but consume independent motion, button edges and XInput slots.
 extern "C" __declspec(dllexport) void tc4testpoll(void* handle,int layout,int seat,int opening,
         const int* keys,const unsigned* masks,int sensitivity,TC4Input* result){
-    if(unsigned(seat)>1 || layout<1 || layout>5 || session().owners){*result={};return;}
-    const char mode=layout==1?(seat?'k':'m'):(seat?'2':'1');
-    sampleCabinet(handle,layout>=3?layout-2:0,2,keys,masks,sensitivity,result,mode,seat,opening!=0);
+    if(unsigned(seat)>1 || layout<1 || layout>6 || session().owners){*result={};return;}
+    const char mode=layout==6?'K':layout==1?(seat?'k':'m'):(seat?'2':'1');
+    sampleCabinet(handle,layout>=3 && layout<=5?layout-2:0,2,keys,masks,sensitivity,result,mode,seat,opening!=0);
 }
 
 // One loopback publisher for both local cabinets. The peer counter is

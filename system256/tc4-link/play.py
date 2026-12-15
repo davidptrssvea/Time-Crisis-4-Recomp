@@ -112,6 +112,13 @@ def profile(side, local, session_name, controls, *, home=None):
         for key in ("TC4_LINK_SIDE", "TC4_LINK_ID", "VPN3_PLAYER_MODE"):
             env.pop(key, None)
         env.update(pause_environment(settings))
+    # Older P1 profiles contain an unused copy of the old P2 keyboard bank.
+    # No P1 keyboard bindings could be edited until the four directions existed.
+    if side == 1 and (local or not session_name) and "VPN3_KEYS_AIM_LEFT" not in env:
+        for key, old in (("SHOOT", "345"), ("RELOAD", "344"), ("COIN", "54"), ("START", "50")):
+            name = "VPN3_KEYS_" + key
+            if env.get(name) == old:
+                del env[name]
     if local and side == 2 and "VPN3_KEYS_START" not in env:
         # Migrate the original shared shortcuts once. Respect later edits.
         for key, default, second in (("COIN","53","54"), ("START","257","50")):
@@ -122,9 +129,12 @@ def profile(side, local, session_name, controls, *, home=None):
                 env[name] = second
     if local:
         env["TC4_LINK_LOCAL"] = "1"
-        if env["VPN3_WINDOW_MODE"] == "1":
+        split = read_settings(base / "link-controls.ini").get("split_screen")
+        if split in ("fit", "fill"):
+            env["TC4_SPLIT_SCREEN"] = split
+        if split in ("fit", "fill") or env["VPN3_WINDOW_MODE"] == "1":
             env["VPN3_WINDOW_MODE"] = "0"
-    if controls in ("m", "1", "2", "k", "r", "d", "s"):
+    if controls in ("m", "1", "2", "k", "K", "r", "d", "s"):
         env["TC4_LINK_INPUT"] = controls
     return home, env
 
@@ -153,7 +163,38 @@ def windows(pid):
     return found
 
 
-def arrange(games, borderless=False):
+user.GetForegroundWindow.restype = W.HWND
+user.GetWindowLongW.argtypes = [W.HWND, C.c_int]
+
+
+def split_rects(width, height):
+    middle = width // 2
+    return ((0, 0, middle, height), (middle, 0, width - middle, height))
+
+
+def split_focus(handles, previous):
+    # Cover the taskbar only while a cabinet has focus. Alt+Tab releases both.
+    active = user.GetForegroundWindow() in handles
+    for hwnd in handles:
+        # Windows can defer the first z-order change during window creation.
+        if previous is None:
+            user.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x13)
+        if bool(user.GetWindowLongW(hwnd, -20) & 8) != active:
+            user.SetWindowPos(hwnd, -1 if active else -2, 0, 0, 0, 0, 0x13)
+    return active
+
+
+def arrange(games, borderless=False, split=False):
+    if split:
+        pair = [windows(game.pid) for game in games]
+        if not all(pair):
+            return ()
+        handles = tuple(group[0] for group in pair)
+        rects = split_rects(user.GetSystemMetrics(0), user.GetSystemMetrics(1))
+        for hwnd, rect in zip(handles, rects):
+            user.SetWindowPos(hwnd, 0, *rect, 0x14)
+        user.SetForegroundWindow(handles[0])
+        return handles
     work = W.RECT()
     user.SystemParametersInfoW(48, 0, C.byref(work), 0)
     width = (work.right - work.left) // 2
@@ -260,6 +301,17 @@ def _metrics(home):
     except OSError:
         return ["Performance log unavailable"]
     lines = []
+    output_log = start.decode("ascii", "replace") + "\n" + tail
+    if "[TC4 OUTPUT] Listening" in output_log:
+        lines.append("Cabinet outputs listening")
+    if "[TC4 OUTPUT] TCP client connected." in output_log:
+        lines.append("Cabinet TCP client connected")
+    if "[TC4 OUTPUT] Could not listen" in output_log:
+        lines.append("Cabinet output port unavailable")
+    for seat in (1, 2):
+        counts = re.findall(rf"(?m)^\[TC4 OUTPUT\] P{seat} events=(\d{{1,10}})\r?$", output_log)
+        if counts:
+            lines.append(f"P{seat} output events observed >= {max(map(int, counts))}")
     adapter = re.search(rb"(?m)^\[GS\] D3D11: Adapter: ((?:NVIDIA|AMD|Intel|Microsoft|Radeon)[A-Za-z0-9 ().+-]{1,72})\r?$", start)
     if adapter:
         lines.append("D3D11 adapter " + adapter[1].decode("ascii"))
@@ -306,10 +358,10 @@ class SessionReport:
             lines.extend(["", f"P{side} | {state}"])
             options = []
             for key in ("TC4_GAME_LANGUAGE", "TC4_FREE_PLAY", "TC4_DIFFICULTY", "TC4_LIVES",
-                        "TC4_OPERATOR_TEST", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
+                        "TC4_OPERATOR_TEST", "TC4_SPLIT_SCREEN", "VPN3_CABINET_OUTPUTS", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
                         "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
                 value = env.get(key, "")
-                if value in (*LANGUAGES, "fxaa", "off", "original", "720p", "1080p", "4k",
+                if value in (*LANGUAGES, "fit", "fill", "fxaa", "off", "original", "720p", "1080p", "4k",
                              "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
                     options.append(key.split("_", 1)[1] + "=" + value)
             lines.append("Launch: " + " ".join(options))
@@ -402,6 +454,9 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
                     creationflags=sp.CREATE_NO_WINDOW,
                 )
                 games.append(p)
+        handles = ()
+        raised = None
+        split = local and "TC4_SPLIT_SCREEN" in jobs[0][1]
         tiled = False
         online = solo
         if solo and not operator:
@@ -440,8 +495,11 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
                 )
             ):
                 tile.clear()
-                arrange(games, jobs[0][1].get("VPN3_WINDOW_MODE") == "0")
-                tiled = True
+                handles = arrange(games, jobs[0][1].get("VPN3_WINDOW_MODE") == "0", split)
+                raised = None
+                tiled = not split or bool(handles)
+            if handles:
+                raised = split_focus(handles, raised)
             if not online and all(U32.unpack_from(mm, i * RING + 4)[0] > 5 for i in range(2)):
                 online = True
                 status(chapters.LABELS[chapter] + "  ·  Select Link Play in both windows.")

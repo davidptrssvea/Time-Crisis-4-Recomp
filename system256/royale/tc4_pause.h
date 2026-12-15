@@ -7,7 +7,7 @@
 
 namespace vpn3
 {
-	enum Control { Shoot, Reload, Coin, Start, Fullscreen, Screenshot, NextWeapon, ControlCount };
+	enum Control { Shoot, Reload, Coin, Start, Fullscreen, Screenshot, NextWeapon, AimLeft, AimUp, AimDown, AimRight, ControlCount };
 	struct ControlBinding
 	{
 		const char* id;
@@ -23,6 +23,10 @@ namespace vpn3
 		{"fullscreen", "VPN3_BIND_FULLSCREEN", "Fullscreen", 300},
 		{"screenshot", "VPN3_BIND_SCREENSHOT", "Screenshot", 301},
 		{"next_weapon", "VPN3_BIND_NEXT_WEAPON", "Next weapon", 0},
+        {"aim_left", "VPN3_BIND_AIM_LEFT", "Aim left", 0},
+        {"aim_up", "VPN3_BIND_AIM_UP", "Aim up", 0},
+        {"aim_down", "VPN3_BIND_AIM_DOWN", "Aim down", 0},
+        {"aim_right", "VPN3_BIND_AIM_RIGHT", "Aim right", 0},
 	}};
 	enum Sight { StandardSight, BlueCircleSight, RedSquareSight, HighContrastSight, CustomSight, HiddenSight };
 	inline constexpr std::array<std::string_view, 6> sights{"standard", "blue-circle", "red-square", "high-contrast", "custom", "off"};
@@ -101,14 +105,15 @@ struct KzgsPauseSettings
 	int arcadeSafe = 0;
     bool secondCabinet = false;
     bool keyboardOnly = false;
-    std::array<int, vpn3::ControlCount> extraBindings{345,344,54,50,300,301};
+    std::array<int, vpn3::ControlCount> extraBindings{345,344,54,50,300,301,0,263,265,264,262};
     std::array<int, vpn3::PadActionCount> p1Buttons{};
     auto& activePad() { return secondCabinet ? p2Buttons : p1Buttons; }
     const auto& activePad() const { return secondCabinet ? p2Buttons : p1Buttons; }
 
     bool localProfiles = false;
     std::array<int, vpn3::ControlCount> peerPointer{-1,-2,53,257,300,301};
-    std::array<int, vpn3::ControlCount> peerKeyboard{345,344,54,50,300,301};
+    std::array<int, vpn3::ControlCount> peerKeyboard{345,344,54,50,300,301,0,263,265,264,262};
+    static constexpr std::array<int, vpn3::ControlCount> firstKeyboard{341,340,53,257,300,301,0,65,87,83,68};
     auto& keysFor(bool second, bool keyboard) {
         if (second != secondCabinet) return keyboard ? peerKeyboard : peerPointer;
         return keyboard == keyboardOnly ? bindings : extraBindings;
@@ -123,12 +128,13 @@ struct KzgsPauseSettings
 struct KzgsPauseMenuState
 {
     bool editSecond = false;
+    bool p1Keyboard = false;
     bool p2Keyboard = true;
     bool saveFailed = false;
     int lastPanel = 0;
     bool returnToKeys = false;
     int testPanel = 0;
-    bool keyboardMap() const { return editSecond && p2Keyboard; }
+    bool keyboardMap() const { return editSecond ? p2Keyboard : p1Keyboard; }
 	int binding = vpn3::ControlCount;
 	int conflict = vpn3::ControlCount;
 	bool unsupportedBinding = false;

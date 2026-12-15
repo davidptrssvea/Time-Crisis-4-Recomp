@@ -23,7 +23,8 @@
         };
         draw->AddRectFilled({0,0},size,IM_COL32(4,8,15,255));
         if(border.white)
-            draw->AddRectFilled({0,0},size,IM_COL32(255,255,255,255));
+            draw->AddRectFilled({left-border.white,top-border.white},
+                {left+width+border.white,top+height+border.white},IM_COL32(255,255,255,255));
         draw->AddRectFilled(at(0,0),at(W,H),IM_COL32(10,19,32,255));
         if(d.waiting){
             label(W*.5f,H*.5f-17,28,white,"Paused by the other player",.5f);

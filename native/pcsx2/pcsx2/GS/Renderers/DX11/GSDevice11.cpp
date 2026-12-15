@@ -1743,13 +1743,17 @@ void GSDevice11::PresentRect(GSTexture* sTex, const GSVector4& sRect, GSTexture*
 	const auto frame = dTex ? vpn3::LightgunFrame{} : vpn3::lightgunFrame(ds.x, ds.y, vpn3::lightgunBorderStrength());
 	if (frame.white)
 	{
-		const LONG l = frame.black, t = frame.black, r = ds.x - frame.black, b = ds.y - frame.black;
+		const LONG l = frame.x - frame.white, t = frame.y - frame.white;
+        const LONG r = frame.x + frame.width + frame.white, b = frame.y + frame.height + frame.white;
 		const LONG w = frame.white;
 		const D3D11_RECT strips[] = {
 			{l, t, r, t + w}, {l, b - w, r, b},
 			{l, t + w, l + w, b - w}, {r - w, t + w, r, b - w}};
 		constexpr float white[] = {1, 1, 1, 1};
 		m_ctx->ClearView(m_swap_chain_rtv.get(), white, strips, static_cast<UINT>(std::size(strips)));
+	}
+	if (frame.width > 0)
+	{
 		target = GSVector4(static_cast<float>(frame.x), static_cast<float>(frame.y),
 			static_cast<float>(frame.x + frame.width), static_cast<float>(frame.y + frame.height));
 	}

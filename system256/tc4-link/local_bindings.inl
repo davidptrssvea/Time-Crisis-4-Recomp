@@ -35,8 +35,8 @@ void loadGroup(const Values& v,const std::string& prefix,Keys& keys,bool pad=fal
         if(pad) {
             if(key<0 || key>=vpn3::padButtonCount || key==14) return;
             if(!key) continue;
-        } else if(i==vpn3::NextWeapon && !key) continue;
-        else if(!vpn3::validBinding(key) || (keyboard && (key<0 || (key>=262 && key<=265)))) return;
+        } else if(!key && (i==vpn3::NextWeapon || (!keyboard && i>=vpn3::AimLeft))) continue;
+        else if(!vpn3::validBinding(key) || (keyboard && key<0)) return;
         if(std::find(next.begin(),next.begin()+i,key)!=next.begin()+i) return;
     }
     keys=next;
@@ -53,6 +53,7 @@ inline void refresh(KzgsPauseSettings& s) {
     }
     loadGroup(values,"p1.mouse.",s.keysFor(false,false));
     loadGroup(values,"p2.mouse.",s.keysFor(true,false));
+    loadGroup(values,"p1.keyboard.",s.keysFor(false,true),false,true);
     loadGroup(values,"p2.keyboard.",s.keysFor(true,true),false,true);
     loadGroup(values,"p1.pad.",s.p1Buttons,true);
     loadGroup(values,"p2.pad.",s.p2Buttons,true);
@@ -78,7 +79,10 @@ inline void init(KzgsPauseSettings& s) {
         }
         loadGroup(values,"keys_",s.peerKeyboard,false,true);
         loadGroup(values,"p2_",s.p2Buttons,true);
-    } else loadGroup(values,"p1_",s.p1Buttons,true);
+    } else {
+        s.peerKeyboard=KzgsPauseSettings::firstKeyboard;
+        loadGroup(values,"p1_",s.p1Buttons,true);
+    }
     loadGroup(values,"",s.peerPointer);
     refresh(s);
 }
@@ -96,6 +100,7 @@ inline bool save(KzgsPauseSettings& current, KzgsPauseSettings& saved) {
     };
     group("p1.mouse.",current.keysFor(false,false),saved.keysFor(false,false));
     group("p2.mouse.",current.keysFor(true,false),saved.keysFor(true,false));
+    group("p1.keyboard.",current.keysFor(false,true),saved.keysFor(false,true));
     group("p2.keyboard.",current.keysFor(true,true),saved.keysFor(true,true));
     group("p1.pad.",current.p1Buttons,saved.p1Buttons,true);
     group("p2.pad.",current.p2Buttons,saved.p2Buttons,true);

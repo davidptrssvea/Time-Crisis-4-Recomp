@@ -149,6 +149,7 @@ public:
             }
         }
         *free = client;
+        std::fprintf(stderr,"[TC4 OUTPUT] TCP client connected.\n");
     }
 
     void update(size_t index, bool value)
@@ -326,12 +327,18 @@ void pumpOutputs(std::stop_token stop)
     for (size_t seat = 0; seat < recoil.size(); ++seat)
         recoil[seat].lastShot = cabinetShots[seat].load(std::memory_order_relaxed);
 
+    std::array<unsigned,2> counts{};
     const auto publish = [&](size_t index, bool value)
     {
         if (state[index] == value)
             return;
         state[index] = value;
         network.update(index, value);
+        if (value && index >= firstRecoil) {
+            const unsigned total = ++counts[index-firstRecoil];
+            if (total == 1 || total % 50 == 0)
+                std::fprintf(stderr,"[TC4 OUTPUT] P%u events=%u\n",unsigned(index-firstRecoil+1),total);
+        }
         window.update(index, value);
     };
     while (!stop.stop_requested())
