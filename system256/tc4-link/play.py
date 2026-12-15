@@ -109,7 +109,7 @@ def profile(side, local, session_name, controls, *, home=None):
         env["TC4_LINK_LOCAL"] = "1"
         if env["VPN3_WINDOW_MODE"] == "1":
             env["VPN3_WINDOW_MODE"] = "0"
-    if controls in ("m", "1", "2", "k", "r", "d"):
+    if controls in ("m", "1", "2", "k", "r", "d", "s"):
         env["TC4_LINK_INPUT"] = controls
     return home, env
 

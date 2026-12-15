@@ -35,7 +35,8 @@ void loadGroup(const Values& v,const std::string& prefix,Keys& keys,bool pad=fal
         if(pad) {
             if(key<0 || key>=vpn3::padButtonCount || key==14) return;
             if(!key) continue;
-        } else if(!vpn3::validBinding(key) || (keyboard && (key<0 || (key>=262 && key<=265)))) return;
+        } else if(i==vpn3::NextWeapon && !key) continue;
+        else if(!vpn3::validBinding(key) || (keyboard && (key<0 || (key>=262 && key<=265)))) return;
         if(std::find(next.begin(),next.begin()+i,key)!=next.begin()+i) return;
     }
     keys=next;
@@ -44,6 +45,8 @@ inline void refresh(KzgsPauseSettings& s) {
     if(!s.localProfiles) return;
     auto values=read(std::getenv("TC4_LOCAL_BINDINGS"));
     for (int seat=0; seat<2; ++seat) {
+        auto speed=values.find(seat ? "p2.sensitivity" : "p1.sensitivity");
+        if(speed!=values.end())s.sensitivity[seat]=std::clamp(speed->second,10,300);
         auto it=values.find(seat ? "p2.sight" : "p1.sight");
         if(it!=values.end() && unsigned(it->second)<vpn3::sights.size())
             (seat==int(s.secondCabinet) ? s.sight : s.p2Sight)=it->second;
@@ -97,6 +100,11 @@ inline bool save(KzgsPauseSettings& current, KzgsPauseSettings& saved) {
     group("p1.pad.",current.p1Buttons,saved.p1Buttons,true);
     group("p2.pad.",current.p2Buttons,saved.p2Buttons,true);
     for (int seat=0; seat<2; ++seat) {
+        if(current.sensitivity[seat]!=saved.sensitivity[seat]){
+            if(!changed)values=read(file);
+            changed=true;
+            values[seat ? "p2.sensitivity" : "p1.sensitivity"]=current.sensitivity[seat];
+        }
         const bool currentSeat = seat==int(current.secondCabinet);
         const int style = currentSeat ? current.sight : current.p2Sight;
         if(style == (currentSeat ? saved.sight : saved.p2Sight))continue;

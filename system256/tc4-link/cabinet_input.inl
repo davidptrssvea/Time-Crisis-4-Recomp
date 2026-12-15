@@ -1,6 +1,10 @@
 // One raw receiver per desktop session. Only the first local cabinet registers
 // with Windows. Each consumer drains its own edges and motion, never its peer's.
 #include <commctrl.h>
+#include <cfgmgr32.h>
+#include <initguid.h>
+#include <devpkey.h>
+#pragma comment(lib,"cfgmgr32.lib")
 #include <unordered_map>
 #include <utility>
 #pragma comment(lib,"comctl32.lib")
@@ -91,7 +95,7 @@ struct RawSeat {
         }
     }
 };
-struct RawShared { volatile LONG ready; RawSeat seat[2]; };
+struct RawShared { volatile LONG ready; RawSeat seat[2]; volatile LONG peerShots; };
 static_assert(sizeof(RawShared)<=96);
 bool inSession(){
     DWORD pid=0;GetWindowThreadProcessId(GetForegroundWindow(),&pid);
@@ -100,26 +104,79 @@ bool inSession(){
     if(!pid || (pid!=GetCurrentProcessId() && pid!=peer))return false;
     return true;
 }
+// Composite USB devices may expose movement and buttons as two HID
+// collections. Only merge interfaces when Windows identifies one physical
+// container. VID/PID alone would merge two identical guns.
+static GUID deviceContainer(HANDLE device){
+    WCHAR path[1024]{},instance[MAX_DEVICE_ID_LEN]{};
+    UINT chars=1024;
+    if(GetRawInputDeviceInfoW(device,RIDI_DEVICENAME,path,&chars)==UINT(-1))return {};
+    DEVPROPTYPE type=0;
+    ULONG size=sizeof(instance);
+    if(CM_Get_Device_Interface_PropertyW(path,&DEVPKEY_Device_InstanceId,&type,
+        reinterpret_cast<PBYTE>(instance),&size,0)!=CR_SUCCESS || type!=DEVPROP_TYPE_STRING)return {};
+    DEVINST node=0;
+    if(CM_Locate_DevNodeW(&node,instance,CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS)return {};
+    GUID id{};
+    size=sizeof(id);
+    if(CM_Get_DevNode_PropertyW(node,&DEVPKEY_Device_ContainerId,&type,
+        reinterpret_cast<PBYTE>(&id),&size,0)!=CR_SUCCESS || type!=DEVPROP_TYPE_GUID)return {};
+    // The shared system container cannot distinguish physical devices.
+    constexpr GUID systemId={0,0,0,{0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff}};
+    return id==systemId?GUID{}:id;
+}
+
 struct Receiver {
     RawShared solo{}, *bus=nullptr;
     HANDLE devices[2]{};
+    struct Identity { GUID container; HANDLE primary; };
+    std::unordered_map<HANDLE,Identity> identities;
+    bool sinden=false;
+    HANDLE source(HANDLE device){
+        if(!sinden)return device;
+        if(auto it=identities.find(device);it!=identities.end())return it->second.primary;
+        const auto id=deviceContainer(device);
+        HANDLE primary=device;
+        if(id!=GUID{})for(const auto& item:identities)
+            if(item.second.container==id){primary=item.second.primary;break;}
+        identities.emplace(device,Identity{id,primary});
+        return primary;
+    }
     std::unordered_map<HANDLE,RAWMOUSE> absolute;
+    std::unordered_map<HANDLE,ULONGLONG> pending;
     HWND window=nullptr;
     bool localTest=false, pair=false, enabled=false, paused=false, guns=false;
     void remove(HANDLE device){
+        if(auto it=identities.find(device);it!=identities.end()){
+            device=it->second.primary;
+            std::erase_if(identities,[&](const auto& entry){return entry.second.primary==device;});
+        }
         absolute.erase(device);
+        pending.erase(device);
         for(unsigned i=0;i<2;++i)if(device && devices[i]==device){
             devices[i]=nullptr;bus->seat[i].reset();
         }
     }
     void receive(HANDLE device,const RAWMOUSE& m){
         if(!device)return;
+        device=source(device);
         if(m.usFlags&MOUSE_MOVE_ABSOLUTE)absolute[device]=m;
         for(unsigned i=0;i<(pair?2:1);++i){
             if(devices[i]==device){bus->seat[i].packet(m,false);return;}
         }
-        if(paused || (guns && !absolute.contains(device)))return;
-        if(pair && !(m.usButtonFlags&RI_MOUSE_LEFT_BUTTON_DOWN))return;
+        if(paused)return;
+        const bool click=(m.usButtonFlags&RI_MOUSE_LEFT_BUTTON_DOWN)!=0;
+        // A button packet may precede the first optical update. Never join
+        // another gun or an ordinary mouse on the strength of that click.
+        if(guns && !absolute.contains(device)){
+            if(pair && click)pending[device]=GetTickCount64();
+            return;
+        }
+        if(pair && !click){
+            auto it=pending.find(device);
+            if(it==pending.end() || GetTickCount64()-it->second>1200)return;
+        }
+        pending.erase(device);
         for(unsigned i=0;i<(pair?2:1);++i)if(!devices[i]){
             devices[i]=device;
             auto& seat=bus->seat[i];
@@ -144,8 +201,11 @@ struct Receiver {
         if(message==WM_NCDESTROY)RemoveWindowSubclass(window,proc,id);
         return DefSubclassProc(window,message,wp,lp);
     }
-    void init(HWND hwnd,bool gunMode,bool twoHere){
-        if(enabled && guns==gunMode && localTest==twoHere)return;
+    void init(HWND hwnd,int raw,bool twoHere){
+        const bool gunMode=raw!=2;
+        if(enabled && guns==gunMode && sinden==(raw==3) && localTest==twoHere)return;
+        sinden=raw==3;
+        identities.clear();
         localTest=twoHere;
         auto& link=session();
         pair=twoHere || link.owners!=nullptr;
@@ -155,6 +215,7 @@ struct Receiver {
         if(link.owners && link.role)return;
         devices[0]=devices[1]=nullptr;
         absolute.clear();
+        pending.clear();
         for(auto& seat:bus->seat)seat.reset();
         if(window){InterlockedExchange(&bus->ready,1);return;}
         RAWINPUTDEVICE rid{1,2,DWORD(RIDEV_DEVNOTIFY | (link.owners?RIDEV_INPUTSINK:0)),hwnd};
@@ -194,9 +255,9 @@ void padSample(const XINPUT_GAMEPAD& g,const unsigned* masks,TC4Input& out){
     out.connected=true;
     out.physical|=physicalButtons(g);
     unsigned used=0;
-    for(unsigned i=0;i<5;++i){
+    for(unsigned i=0;i<6;++i){
         used|=masks[i];
-        if(out.physical&masks[i])out.held|=1u<<i;
+        if(out.physical&masks[i])out.held|=1u<<(i==5?7:i);
     }
     if(out.x || out.y)return;
     const auto mag=[](double x,double y){return x*x+y*y;};
@@ -212,8 +273,8 @@ void padSample(const XINPUT_GAMEPAD& g,const unsigned* masks,TC4Input& out){
 void readActions(const int* keys,unsigned held,unsigned pressed,TC4Input& out){
     auto down=[](int key){return GetAsyncKeyState(key)<0;};
     // Fullscreen and screenshot are window shortcuts. Bit 4 belongs to pad pause.
-    for(unsigned i=0;i<4;++i){
-        const int binding=keys[i];
+    for(unsigned i : {0u,1u,2u,3u,7u}){
+        const int binding=keys[i==7?6:i];
         if(binding<0 && binding>=-5){
             unsigned bit=1u<<(-1-binding);
             if(held&bit)out.held|=1u<<i;
@@ -288,7 +349,7 @@ struct PollHistory {
     double x=.5,y=.5;
 };
 void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigned* masks,
-                   TC4Input* result,char mode,int testSeat,bool opening){
+                   int sensitivity,TC4Input* result,char mode,int testSeat,bool opening){
     static Receiver receiver;
     static PollHistory history[3]; // gameplay and two independent test seats
     auto& state=history[testSeat+1];
@@ -315,7 +376,7 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
     bool fromSDL=!raw && sampleMotion(mode,player,testSeat,paused,focused,motionPad,out);
     if(!raw && !mode && (!fromSDL || !out.motion)){previous=0;return;}
     if(raw){
-        receiver.init(hwnd,raw==1,testSeat>=0);
+        receiver.init(hwnd,raw,testSeat>=0);
         receiver.paused=paused==1 || (!paused && link.rx && link.rx->ready>=2);
         out.pointer=true;
         auto& bus=*receiver.bus;
@@ -332,7 +393,11 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
         }
         RECT r{};
         if(!GetClientRect(hwnd,&r) || r.right<1 || r.bottom<1)return;
-        if(int absolute=seat.absolute){
+        if(raw==3 && seat.absolute){
+            // Sinden normalizes each gun against its own white frame.
+            x=double(seat.x)/65535.;
+            y=double(seat.y)/65535.;
+        }else if(int absolute=seat.absolute){
             auto axis=[&](LONG v,int origin,int size,int single){
                 return (absolute==2?GetSystemMetrics(origin):0)+MulDiv(std::clamp<LONG>(v,0,65535),
                     GetSystemMetrics(absolute==2?size:single)-1,65535);
@@ -343,8 +408,8 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
             x=double(pos.x)/r.right;
             y=double(pos.y)/r.bottom;
         }else{
-            x=std::clamp(x+double(dx)/r.right,0.,1.-1./r.right);
-            y=std::clamp(y+double(dy)/r.bottom,0.,1.-1./r.bottom);
+            x=std::clamp(x+double(dx)*sensitivity/(100.*r.right),0.,1.-1./r.right);
+            y=std::clamp(y+double(dy)*sensitivity/(100.*r.bottom),0.,1.-1./r.bottom);
         }
         out.x=x;out.y=y;out.active=true;out.rawPressed=pressed;
         out.physical=seat.held;
@@ -370,17 +435,27 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
     previous=out.held;
 }
 }
-extern "C" __declspec(dllexport) void tc4poll(void* handle,int raw,int paused,const int* keys,const unsigned* masks,TC4Input* result){
+extern "C" __declspec(dllexport) void tc4poll(void* handle,int raw,int paused,const int* keys,const unsigned* masks,int sensitivity,TC4Input* result){
     const auto input=getenv("TC4_LINK_INPUT");
     const char mode=input?*input:0;
-    sampleCabinet(handle,raw,paused,keys,masks,result,mode,-1,false);
+    sampleCabinet(handle,raw,paused,keys,masks,sensitivity,result,mode,-1,false);
 }
 
 // No Link mapping or environment changes. Both seats use the same local
 // receiver, but consume independent motion, button edges and XInput slots.
 extern "C" __declspec(dllexport) void tc4testpoll(void* handle,int layout,int seat,int opening,
-        const int* keys,const unsigned* masks,TC4Input* result){
-    if(unsigned(seat)>1 || layout<1 || layout>4 || session().owners){*result={};return;}
+        const int* keys,const unsigned* masks,int sensitivity,TC4Input* result){
+    if(unsigned(seat)>1 || layout<1 || layout>5 || session().owners){*result={};return;}
     const char mode=layout==1?(seat?'k':'m'):(seat?'2':'1');
-    sampleCabinet(handle,layout>=3?layout-2:0,2,keys,masks,result,mode,seat,opening!=0);
+    sampleCabinet(handle,layout>=3?layout-2:0,2,keys,masks,sensitivity,result,mode,seat,opening!=0);
+}
+
+// One loopback publisher for both local cabinets. The peer counter is
+// independent of Raw Input registration and survives device re-pairing.
+extern "C" __declspec(dllexport) unsigned tc4ShotEvent(bool fired){
+    auto &link=session();
+    if(!link.owners)return 0;
+    auto* bus=reinterpret_cast<RawShared*>(const_cast<LONG*>(link.owners+2));
+    if(link.role && fired)InterlockedIncrement(&bus->peerShots);
+    return unsigned(InterlockedCompareExchange(&bus->peerShots,0,0));
 }

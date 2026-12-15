@@ -15,17 +15,9 @@
 #include "tc4_aim.h"
 #include "../../../tc4-link/gyro_api.h"
 
-struct TC4Input {
-    double x=0, y=0, turnX=0, turnY=0;
-    bool motion=false, center=false;
-    unsigned held=0, pressed=0, physical=0, rawPressed=0;
-    int setup=0;
-    bool active=false, pointer=false, connected=false;
-};
-#ifndef TC4_INPUT_IMPL
-extern "C" __declspec(dllimport) void tc4poll(void*,int,int,const int*,const unsigned*,TC4Input*);
-extern "C" __declspec(dllimport) void tc4testpoll(void*,int,int,int,const int*,const unsigned*,TC4Input*);
-#endif
+#include "../../../tc4-link/input_api.h"
+#include "../../../tc4-link/campaign_input.h"
+static std::atomic<bool> tc4NextWeapon{false};
 extern "C" __declspec(dllimport) int tc4paused(int);
 extern "C" __declspec(dllimport) int tc4chapter(unsigned char*,unsigned,int);
 static std::atomic<int> chapterRequest{0}, chapterStatus{0};
@@ -54,157 +46,7 @@ extern "C" __declspec(dllimport) int tc4link(unsigned char*,unsigned,unsigned,un
 #include "runtime/vpn3_resolution.h"
 #include "kzgs.h"
 #include "tc4_pause.h"
-// Local overrides are per binding group. Do not copy display/audio settings,
-// controller selection, or the cabinet identity across windows or into LAN.
-#include <charconv>
-#include <tuple>
-#include <filesystem>
-#include <fstream>
-#include <map>
-#include <string>
-#include <chrono>
-#include <algorithm>
-
-namespace tc4bindings {
-using Values = std::map<std::string,int>;
-inline Values read(const std::filesystem::path& path) {
-    Values values;
-    std::ifstream in(path);
-    for (std::string line; std::getline(in,line);) {
-        if (line.starts_with("\xef\xbb\xbf")) line.erase(0,3);
-        auto sep=line.find('=');
-        if (sep==std::string::npos) continue;
-        int n=0;
-        auto end=line.data()+line.size();
-        auto result=std::from_chars(line.data()+sep+1,end,n);
-        if(result.ec==std::errc{} && result.ptr==end) values[line.substr(0,sep)]=n;
-    }
-    return values;
-}
-template<class Keys>
-void loadGroup(const Values& v,const std::string& prefix,Keys& keys,bool pad=false,bool keyboard=false) {
-    auto next=keys;
-    for(size_t i=0;i<next.size();++i) {
-        auto it=v.find(prefix+(pad?vpn3::padBindings[i].id+3:vpn3::controlBindings[i].id));
-        if(it!=v.end()) next[i]=it->second;
-        int key=next[i];
-        if(pad) {
-            if(key<0 || key>=vpn3::padButtonCount || key==14) return;
-            if(!key) continue;
-        } else if(!vpn3::validBinding(key) || (keyboard && (key<0 || (key>=262 && key<=265)))) return;
-        if(std::find(next.begin(),next.begin()+i,key)!=next.begin()+i) return;
-    }
-    keys=next;
-}
-inline void refresh(KzgsPauseSettings& s) {
-    if(!s.localProfiles) return;
-    auto values=read(std::getenv("TC4_LOCAL_BINDINGS"));
-    for (int seat=0; seat<2; ++seat) {
-        auto it=values.find(seat ? "p2.sight" : "p1.sight");
-        if(it!=values.end() && unsigned(it->second)<vpn3::sights.size())
-            (seat==int(s.secondCabinet) ? s.sight : s.p2Sight)=it->second;
-    }
-    loadGroup(values,"p1.mouse.",s.keysFor(false,false));
-    loadGroup(values,"p2.mouse.",s.keysFor(true,false));
-    loadGroup(values,"p2.keyboard.",s.keysFor(true,true),false,true);
-    loadGroup(values,"p1.pad.",s.p1Buttons,true);
-    loadGroup(values,"p2.pad.",s.p2Buttons,true);
-}
-inline void init(KzgsPauseSettings& s) {
-    const char* file=std::getenv("TC4_LOCAL_BINDINGS");
-    if(!file || !*file || (std::getenv("TC4_LINK_ID") && !std::getenv("TC4_LINK_LOCAL"))) return;
-    s.localProfiles=true;
-    const auto base=std::filesystem::path(file).parent_path();
-    const auto other=base/(s.secondCabinet?"link-local-1":"link-local-2")/"tc4-settings.ini";
-    auto values=read(other);
-    if(s.secondCabinet && values.empty()) values=read(base/"local-play"/"tc4-settings.ini");
-    if(!s.secondCabinet) {
-        // Match the launcher's migration of the old shared coin/start keys.
-        if(!values.contains("keys_start")) {
-            for(auto [name,oldKey,newKey]: {std::tuple{"coin",53,54},std::tuple{"start",257,50}}) {
-                if(values.contains(name) && values[name]!=oldKey) continue;
-                bool taken=false;
-                for(auto& action:vpn3::controlBindings)
-                    if(values.contains(action.id) && values[action.id]==newKey) taken=true;
-                if(!taken) values[name]=newKey;
-            }
-        }
-        loadGroup(values,"keys_",s.peerKeyboard,false,true);
-        loadGroup(values,"p2_",s.p2Buttons,true);
-    } else loadGroup(values,"p1_",s.p1Buttons,true);
-    loadGroup(values,"",s.peerPointer);
-    refresh(s);
-}
-inline bool save(KzgsPauseSettings& current, KzgsPauseSettings& saved) {
-    if(!current.localProfiles) return true;
-    const std::filesystem::path file(std::getenv("TC4_LOCAL_BINDINGS"));
-    Values values;
-    bool changed=false;
-    auto group=[&](const std::string& prefix,const auto& now,const auto& old,bool pad=false) {
-        if(now==old) return;
-        if(!changed) values=read(file);
-        changed=true;
-        for(size_t i=0;i<now.size();++i)
-            values[prefix+(pad?vpn3::padBindings[i].id+3:vpn3::controlBindings[i].id)]=now[i];
-    };
-    group("p1.mouse.",current.keysFor(false,false),saved.keysFor(false,false));
-    group("p2.mouse.",current.keysFor(true,false),saved.keysFor(true,false));
-    group("p2.keyboard.",current.keysFor(true,true),saved.keysFor(true,true));
-    group("p1.pad.",current.p1Buttons,saved.p1Buttons,true);
-    group("p2.pad.",current.p2Buttons,saved.p2Buttons,true);
-    for (int seat=0; seat<2; ++seat) {
-        const bool currentSeat = seat==int(current.secondCabinet);
-        const int style = currentSeat ? current.sight : current.p2Sight;
-        if(style == (currentSeat ? saved.sight : saved.p2Sight))continue;
-        if(!changed)values=read(file);
-        changed=true;
-        values[seat ? "p2.sight" : "p1.sight"]=style;
-    }
-    if(!changed) return true;
-    auto tmp=file;
-    tmp+="."+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".tmp";
-    std::ofstream out(tmp);
-    for(auto& [key,value]:values) out<<key<<'='<<value<<'\n';
-    out.close();
-    std::error_code ec;
-    if(out) std::filesystem::rename(tmp,file,ec);
-    if(!out || ec) {
-        std::filesystem::remove(tmp,ec);
-        std::fprintf(stderr,"[TC4] Could not save local controls\n");
-        return false;
-    }
-    saved=current;
-    return true;
-}
-}
-
-namespace tc4bindings {
-// In Link each cabinet stores its own sight as the primary one.
-// Read P2's visual calibration once per test without touching the Solo profile.
-struct TestSight {
-    int style=vpn3::RedSquareSight,size=100,thickness=100,dx=0,dy=0;
-    void load(const KzgsPauseSettings& s){
-        style=s.p2Sight; size=s.sightSize[1]; thickness=s.sightThickness[1];
-        if(!s.localProfiles)return;
-        auto path=std::filesystem::path(std::getenv("TC4_LOCAL_BINDINGS")).parent_path()/"link-local-2"/"tc4-settings.ini";
-        auto values=read(path);
-        auto get=[&](const char* key,int fallback,int lo,int hi){
-            auto it=values.find(key);
-            return it==values.end()?fallback:std::clamp(it->second,lo,hi);
-        };
-        size=get("sight_size",size,50,vpn3::maxSightSize);
-        thickness=get("sight_thickness",thickness,50,vpn3::maxSightThickness);
-        dx=get("mouse_aim_offset_x",0,-vpn3::maxMouseAimOffset,vpn3::maxMouseAimOffset);
-        dy=get("mouse_aim_offset_y",0,-vpn3::maxMouseAimOffset,vpn3::maxMouseAimOffset);
-        if(read(std::getenv("TC4_LOCAL_BINDINGS")).contains("p2.sight")) return;
-        std::ifstream input(path);
-        for(std::string line;std::getline(input,line);)
-            if(line.starts_with("sight="))
-                for(int i=0;i<int(vpn3::sights.size());++i)
-                    if(vpn3::sights[i]==std::string_view(line).substr(6))style=i;
-    }
-};
-}
+#include "../../../tc4-link/local_bindings.inl"
 
 #include "../../../royale/tc4_ui.h"
 #include "../../../tc4_guide.h"
@@ -352,6 +194,8 @@ namespace
         settings.mouseAimOffsetX = vpn3::setting("VPN3_MOUSE_AIM_OFFSET_X", 0, -vpn3::maxMouseAimOffset, vpn3::maxMouseAimOffset);
         settings.mouseAimOffsetY = vpn3::setting("VPN3_MOUSE_AIM_OFFSET_Y", 0, -vpn3::maxMouseAimOffset, vpn3::maxMouseAimOffset);
         settings.secondCabinet = std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2';
+        settings.sensitivity[settings.secondCabinet]=vpn3::setting("VPN3_SENSITIVITY",100,10,300);
+        settings.cabinetOutputs=vpn3::setting("VPN3_CABINET_OUTPUTS",0,0,1)!=0;
         settings.keyboardOnly = std::getenv("TC4_LINK_INPUT") && *std::getenv("TC4_LINK_INPUT")=='k';
         for (auto *buttons : {&settings.p1Buttons,&settings.p2Buttons}) {
             uint32_t usedButtons=0;
@@ -366,16 +210,19 @@ namespace
             }
         }
         auto valid=[](auto keys,bool keyboard){
-            std::sort(keys.begin(),keys.end());
-            for(int key:keys)
+            for(size_t i=0;i<keys.size();++i){
+                const int key=keys[i];
+                if(i==vpn3::NextWeapon && !key)continue;
                 if(!vpn3::validBinding(key) || (keyboard && (key<0 || (key>=262 && key<=265))))return false;
-            return std::adjacent_find(keys.begin(),keys.end())==keys.end();
+                if(std::find(keys.begin(),keys.begin()+i,key)!=keys.begin()+i)return false;
+            }
+            return true;
         };
         if(valid(bindings,false))settings.bindings=bindings;
         auto extra=settings.extraBindings;
         for(size_t i=0;i<extra.size();++i){
             const auto name=std::string("VPN3_KEYS_")+(vpn3::controlBindings[i].environment+10);
-            extra[i]=vpn3::setting(name.c_str(),extra[i],1,348);
+            extra[i]=vpn3::setting(name.c_str(),extra[i],i==vpn3::NextWeapon?0:1,348);
         }
         if(valid(extra,true))settings.extraBindings=extra;
         if(settings.keyboardOnly)std::swap(settings.bindings,settings.extraBindings);
@@ -495,6 +342,8 @@ namespace
             << "p2_sight_size=" << settings.sightSize[1] << '\n'
             << "sight_thickness=" << settings.sightThickness[0] << '\n'
             << "p2_sight_thickness=" << settings.sightThickness[1] << '\n'
+            << "sensitivity=" << settings.sensitivity[settings.secondCabinet] << '\n'
+            << "cabinet_outputs=" << settings.cabinetOutputs << '\n'
             << "mouse_aim_offset_x=" << settings.mouseAimOffsetX << '\n'
             << "mouse_aim_offset_y=" << settings.mouseAimOffsetY << '\n'
             << "player_mode=" << settings.playerMode << '\n';
@@ -2687,7 +2536,7 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
     if (vpn3Arcade && isCall && targetPc == 0x19A230u)
     {
         // PowerOnInitComm copies the cabinet option into the gameplay settings.
-        // The operator menu stores presets A–I as the even values from 0 to 16.
+        // The operator menu stores presets AÃ¢â‚¬â€œI as the even values from 0 to 16.
         static const char *preset = std::getenv("VPN3_DIFFICULTY");
         if (preset && preset[0] >= 'A' && preset[0] <= 'I' && preset[1] == '\0')
             rdram[cabinetDifficulty] = static_cast<uint8_t>((preset[0] - 'A') * 2);
@@ -3080,7 +2929,7 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
             }
         }
     }
-    if (sourcePc == 0x1B0588u && targetPc == 0x197CB0u)
+    if (sourcePc == 0x1B0588u && targetPc == 0x197CB0u && !std::getenv("TC4_SUPER_SYSTEM256"))
     {
         // PlayerTask has committed a shot. The separate reload path never reaches this call.
         const unsigned player = getRegU32(ctx, 4);
@@ -4318,6 +4167,16 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
         if (rdram) {
             const auto current=tc4chapter(const_cast<unsigned char*>(rdram),unsigned(frame),chapterRequest.exchange(0));
             chapterStatus.store(current);
+            static tc4::CampaignInput campaignInput;
+            const bool shot=campaignInput.tick(const_cast<unsigned char*>(rdram),
+                validCampaign?campaignState:0,current,tc4NextWeapon.exchange(false));
+            static const bool local=std::getenv("TC4_LINK_LOCAL")!=nullptr;
+            static const unsigned seat=std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2';
+            if(shot)vpn3::cabinetShots[seat].fetch_add(1,std::memory_order_relaxed);
+            if(local){
+                const unsigned peerShots=tc4ShotEvent(shot);
+                if(!seat)vpn3::cabinetShots[1].store(peerShots,std::memory_order_relaxed);
+            }
             // Only touch the solo player on the EE thread, at a verified play
             // barrier. Loading, cutscenes, Continue and both Link peers own their state.
             static const bool soloSession=std::getenv("TC4_LINK_ID")==nullptr;
@@ -4697,8 +4556,11 @@ void PS2Runtime::run()
 {
 #ifdef _WIN32
     vpn3::cabinetJvsOutputs.store(0, std::memory_order_relaxed);
-    const char *cabinetSetting = std::getenv("VPN3_CABINET_OUTPUTS");
-    vpn3::CabinetOutputs cabinetOutputs(cabinetSetting && std::strcmp(cabinetSetting, "1") == 0);
+    std::unique_ptr<vpn3::CabinetOutputs> cabinetOutputs;
+    auto setOutputs=[&](bool enabled){
+        if(!enabled)cabinetOutputs.reset();
+        else if(!cabinetOutputs)cabinetOutputs=std::make_unique<vpn3::CabinetOutputs>(true);
+    };
 #endif
     m_stopRequested.store(false, std::memory_order_relaxed);
     {
@@ -4736,7 +4598,7 @@ void PS2Runtime::run()
         m_gs.setDebugHistoryPaused(true);
     const int practiceChapter = tc4Cabinet ? 0 : vpn3PracticeChapter();
     const bool freePlay = !tc4Cabinet && (practiceChapter || std::getenv("VPN3_FREE_PLAY") != nullptr);
-    std::array<int, 6> bindings{};
+    std::array<int, 7> bindings{};
 #ifdef PS2X_HAVE_KZGS
     for (size_t action = 0; action < bindings.size(); ++action)
     {
@@ -4751,7 +4613,7 @@ void PS2Runtime::run()
                 vpn3::setting("VPN3_BIND_FULLSCREEN", KEY_F11, -7, 348),
                 vpn3::setting("VPN3_BIND_SCREENSHOT", KEY_F12, -7, 348)};
 #endif
-    const auto &[shootBinding, reloadBinding, coinBinding, startBinding, fullscreenBinding, screenshotBinding] = bindings;
+    const auto &[shootBinding, reloadBinding, coinBinding, startBinding, fullscreenBinding, screenshotBinding, nextWeaponBinding] = bindings;
     bool gpuPresentation = false;
 
 #ifdef PS2X_HAVE_KZGS
@@ -4813,6 +4675,14 @@ void PS2Runtime::run()
     const char *pauseFile = arcadePlay || pauseTestTick ? std::getenv("VPN3_PAUSE_SETTINGS") : nullptr;
     auto pauseSettings = vpn3PauseSettingsFromEnvironment(bindings);
     tc4bindings::init(pauseSettings);
+    const bool outputOwner=!(pauseSettings.secondCabinet && std::getenv("TC4_LINK_LOCAL"));
+    setOutputs(outputOwner && pauseSettings.cabinetOutputs);
+    // Keep an automatic Sinden border out of the saved display preferences.
+    auto syncBorder=[&](int layout=0){
+        const bool sinden=layout?layout==5:mode=='s';
+        vpn3::lightgunBorderSetting().store(sinden && !pauseSettings.border?100:pauseSettings.border);
+    };
+    syncBorder();
 #if defined(_WIN32)
     auto syncCursor = [&] {
         if (pauseSettings.sight >= vpn3::HighContrastSight) desktopSight.reset();
@@ -4848,10 +4718,32 @@ void PS2Runtime::run()
         vpn3::Point point{.5,.5};
         unsigned previousHeld=0;
         MonitorTime pauseSince{};
-        std::array<MonitorTime,7> pulseUntil{};
+        std::array<MonitorTime,8> pulseUntil{};
     };
     MonitorSeat monitors[2]{};
     tc4bindings::TestSight peerSight;
+    // A scaled desktop mouse needs room to keep moving at low gains.
+    // Recenter only while this game window owns focus. Menus, default
+    // sensitivity and hardware absolute reports keep their native coordinates.
+    struct DesktopAim {
+        vpn3::Point position{};
+        int width=0,height=0;
+        vpn3::Point update(vpn3::Point mouse,int w,int h,int percent,bool enabled){
+            if(!enabled || percent==100 || w<2 || h<2){
+                width=height=0;
+                return mouse;
+            }
+            if(width!=w || height!=h){
+                width=w; height=h;
+                position={w*.5,h*.5};
+            }else{
+                position.x=std::clamp(position.x+(mouse.x-w/2)*percent*.01,0.,double(w-1));
+                position.y=std::clamp(position.y+(mouse.y-h/2)*percent*.01,0.,double(h-1));
+            }
+            if(mouse.x!=w/2 || mouse.y!=h/2)SetMousePosition(w/2,h/2);
+            return position;
+        }
+    } desktopAim,testAim;
     int testFrames=0;
     bool testPad=false, releaseTestPause=false;
     vpn3::Point previousMouse{};
@@ -5166,7 +5058,7 @@ void PS2Runtime::run()
         const bool testing=(pauseMenu && pauseState.inputTest) || (waiting && peerState==2);
         if(gpuPresentation)PollInputEvents();
 #ifdef PS2X_HAVE_KZGS
-        const int rawMode=mode ? (mode=='r'?1:mode=='d'?2:0) :
+        const int rawMode=mode ? (mode=='r'?1:mode=='d'?2:mode=='s'?3:0) :
             pauseSettings.playerMode==vpn3::TwoLightGuns?1:
             rawRequested || pauseSettings.playerMode==vpn3::RawRelative?2:0;
         bool dedicatedPad=fixedPad;
@@ -5178,10 +5070,11 @@ void PS2Runtime::run()
         }
         TC4Input device;
         const int layout=testing && !chapterLink ? pauseState.testLayout : 0;
+        if(pauseMenu || waiting)desktopAim={};
         if(gpuPresentation && arcadePlay && !layout) {
             if(autoPad)vpn3::refreshCabinetPads(pads);
             else pads={};
-            tc4poll(GetWindowHandle(),rawMode,testing?2:int(pauseMenu),pauseSettings.bindings.data(),masks,&device);
+            tc4poll(GetWindowHandle(),rawMode,testing?2:int(pauseMenu),pauseSettings.bindings.data(),masks,pauseSettings.sensitivity[pauseSettings.secondCabinet],&device);
             if(autoPad && device.motion){dedicatedPad=true;autoPad=false;}
             if(flushPeerInput)continue;
         }
@@ -5197,193 +5090,7 @@ void PS2Runtime::run()
         if (gpuPresentation && (arcadePlay || pauseTestTick))
         {
             const uint64_t frame = m_memory.gs().vsyncTick.load(std::memory_order_acquire);
-            if(testing){
-                if(WindowShouldClose()){requestStop();break;}
-                if(!m_eeScheduler->paused()){WaitTime(.002);continue;}
-                if(IsWindowResized() && !hiddenProbe)ps2x::hardware_gs::resize(GetScreenWidth(),GetScreenHeight());
-                using Clock=std::chrono::steady_clock;
-                const auto now=Clock::now();
-                const bool focused=IsWindowFocused();
-                const auto mouse=GetMousePosition();
-                const bool opening=!wasTesting;
-                if(opening){
-                    wasTesting=true;
-                    testFrames=0;
-                    for(auto& seat:monitors){
-                        seat={};
-                        seat.pauseSince=now;
-                    }
-                    if(layout)peerSight.load(pauseSettings);
-                    previousMouse={mouse.x,mouse.y};
-                    testPad=false;
-                    lastTestPoll=now;
-                    kzgsDismissPauseMenu();
-                    if(!cursorHidden){HideCursor();cursorHidden=true;}
-                    std::fprintf(stderr,"[TC4 input test] enter P%d tick=%llu layout=%d\n",pauseSettings.secondCabinet?2:1,(unsigned long long)frame,layout);
-                }
-                ++testFrames;
-                const double dt=std::chrono::duration<double>(now-lastTestPoll).count();
-                lastTestPoll=now;
-                auto& d=monitors[0].diagnostic;
-                d.wide=pauseSettings.arcadeSafe!=0;
-                const double sw=std::max(1,GetScreenWidth()),sh=std::max(1,GetScreenHeight());
-                const double rw=std::max(1,GetRenderWidth()),rh=std::max(1,GetRenderHeight());
-                // A paused title screen may still be 4:3 while the chosen game mode is wide.
-                const int oldAspect=vpn3::lightgunAspectWidth().exchange(d.wide?16:4);
-                const auto border=vpn3::lightgunFrame(int(rw),int(rh),vpn3::lightgunBorderStrength());
-                vpn3::lightgunAspectWidth().store(oldAspect);
-                const double aspect=d.wide?16./9.:4./3.;
-                const double h=std::min(sh,sw/aspect),w=h*aspect;
-                vpn3::Viewport view{(sw-w)*.5,(sh-h)*.5,w,h};
-                if(border.white)view={border.x*sw/rw,border.y*sh/rh,border.width*sw/rw,border.height*sh/rh};
-                d.x=float(view.x/sw);d.y=float(view.y/sh);d.w=float(view.width/sw);d.h=float(view.height/sh);
-                auto sample=[&](int index, const TC4Input& device, char mode, int rawMode,
-                                bool autoPad, bool dedicatedPad, const auto& keys) {
-                    auto& seat=monitors[index];
-                    auto& d=seat.diagnostic;
-                    const auto& pad=pads[0];
-                    const auto stick=pad.stick(assigned);
-                    const bool padReady=autoPad && focused && pad.index>=0;
-                    d.showKeys=mode=='k';
-                    d.showMouse=!dedicatedPad;
-                    d.showPad=dedicatedPad || autoPad;
-                    d.mouse=rawMode?device.physical|device.rawPressed:0;
-                    d.pad=dedicatedPad?device.physical:0;
-                    if(padReady)for(int b=1;b<vpn3::padButtonCount;++b)
-                        if(pad.down(b))d.pad|=1u<<b;
-                    if(focused && !rawMode && !dedicatedPad)
-                        for(int i=0;i<5;++i)if(IsMouseButtonDown(i)||IsMouseButtonPressed(i))d.mouse|=1u<<i;
-                    d.arrows=(device.physical>>18)&15u;
-                    if(focused && index==0)for(int k=GetKeyPressed();k;k=GetKeyPressed())d.lastKey=k;
-                    // Logical controls use the edited bindings even before Resume.
-                    unsigned held=0,edges=0;
-                    if(dedicatedPad || rawMode){
-                        held=device.held&31u;
-                        edges=device.pressed&31u;
-                    }
-                    if(padReady)for(int i=0;i<5;++i){
-                        if(padAction(i,false))held|=1u<<i;
-                        if(padAction(i,true))edges|=1u<<i;
-                    }
-                    for(int i=0;i<vpn3::ControlCount;++i){
-                        if(i<4 && (rawMode || dedicatedPad))continue;
-                        if(layout==2 && i>=4 && keys[i]<0)continue;
-                        const int key=keys[i];
-                        const unsigned bit=1u<<(i<4?i:i+1);
-                        if(rawMode && key<0){
-                            const unsigned button=1u<<(-1-key);
-                            if(device.physical&button)held|=bit;
-                            if(device.rawPressed&button)edges|=bit;
-                        }else if(focused){
-                            if(key<0?IsMouseButtonDown(-1-key):IsKeyDown(key))held|=bit;
-                            if(vpn3::bindingPressed(key))edges|=bit;
-                        }
-                    }
-                    if(!padReady || std::hypot(mouse.x-previousMouse.x,mouse.y-previousMouse.y)>1. ||
-                       (d.mouse && !rawMode))testPad=false;
-                    else if(std::hypot(stick.x,stick.y)>.19 || d.pad)testPad=true;
-
-                    d.active=(rawMode || dedicatedPad)?device.active:focused;
-                    d.source=rawMode==1?"Raw Input  /  Light gun":rawMode?"Raw Input  /  Mouse":
-                        mode=='k'?(device.connected?"Keyboard + XInput":"Keyboard"):
-                        dedicatedPad?(device.motion?"Gamepad + gyro":"Gamepad"):testPad?"Gamepad":"Mouse + keyboard";
-                    d.setup=device.setup!=0;
-                    d.status=device.setup<0?"Raw Input unavailable":
-                        device.setup==1?"Pair P1 with left click":device.setup==2?"Pair P2 with left click":
-                        !d.active?(rawMode?"Waiting for device":dedicatedPad?"Check controller or focus":"Focus this window"):"Live";
-                    vpn3::Point p{mouse.x,mouse.y},offset{};
-                    if(dedicatedPad || testPad){
-                        seat.point=vpn3::gyro_aim(vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide),device.turnX,device.turnY,device.center,d.wide);
-                        p={view.x+seat.point.x*view.width,view.y+seat.point.y*view.height};
-                    }else{
-                        if(rawMode)p={device.x*sw,device.y*sh};
-                        offset=index?vpn3::Point{double(peerSight.dx),double(peerSight.dy)}:
-                            vpn3::Point{double(pauseSettings.mouseAimOffsetX),double(pauseSettings.mouseAimOffsetY)};
-                    }
-                    const auto& crt=vpn3::crtProfiles[vpn3::arcadeCrtSetting().load(std::memory_order_relaxed)];
-                    const auto aim=tc4wide::sample(p,view,{crt.warpX/1000.,crt.warpY/1000.},offset,d.wide);
-                    d.aimX=float(aim.normalized.x);d.aimY=float(aim.normalized.y);
-                    d.onScreen=d.active && aim.on_screen;
-                    if(d.active && p.x>=0 && p.x<sw && p.y>=0 && p.y<sh)
-                        kzgsSetArcadeCrosshair(index,index?peerSight.style:pauseSettings.sight,float(p.x/sw),float(p.y/sh),
-                                              index?peerSight.size:pauseSettings.sightSize[0],index?peerSight.thickness:pauseSettings.sightThickness[0]);
-                    else kzgsSetArcadeCrosshair(index);
-                    edges|=held&~seat.previousHeld;
-                    seat.previousHeld=held;
-                    d.held=held;
-                    d.seen|=edges;
-                    d.pulse=0;
-                    for(int i=0;i<7;++i){
-                        if(edges&(1u<<i)){
-                            ++d.count[i];
-                            seat.pulseUntil[i]=now+std::chrono::milliseconds(170);
-                        }
-                        if(now<seat.pulseUntil[i])d.pulse|=1u<<i;
-                    }
-                    if(edges&1u){
-                        d.shotX=d.onScreen?d.aimX:-1;
-                        d.shotY=d.onScreen?d.aimY:-1;
-                    }
-                    if(!(held&16u))seat.pauseSince=now;
-                    d.exitProgress=std::min(1.f,std::chrono::duration<float>(now-seat.pauseSince).count()/1.2f);
-                };
-                if(!layout) {
-                    sample(0,device,mode,rawMode,autoPad,dedicatedPad,pauseSettings.bindings);
-                } else {
-                    for(int i=0;i<2;++i){
-                        const auto& buttons=i?pauseSettings.p2Buttons:pauseSettings.p1Buttons;
-                        unsigned padMasks[vpn3::PadActionCount]{};
-                        for(int j=0;j<vpn3::PadActionCount;++j)
-                            padMasks[j]=vpn3::padActionMask(buttons,static_cast<vpn3::PadAction>(j));
-                        const auto& keys=pauseSettings.keysFor(i!=0,layout==1 && i==1);
-                        TC4Input sampleInput{};
-                        tc4testpoll(GetWindowHandle(),layout,i,int(opening),keys.data(),padMasks,&sampleInput);
-                        const char type=layout==1?(i?'k':'m'):(i?'2':'1');
-                        const int raw=layout>=3?layout-2:0;
-                        sample(i,sampleInput,type,raw,false,!raw && type!='m',keys);
-                    }
-                }
-                previousMouse={mouse.x,mouse.y};
-                const bool qaDual=pauseTestTick && layout && std::getenv("TC4_TEST_DUAL");
-                const auto& second=monitors[1].diagnostic;
-                if((focused && IsKeyPressed(KEY_ESCAPE)) || d.exitProgress>=1 || (layout && second.exitProgress>=1) || peerState==3 || (qaDual && testFrames==45)){
-                    std::fprintf(stderr,"[TC4 input test] leave tick=%llu seen=%x shots=%u\n",(unsigned long long)frame,d.seen,d.count[0]);
-                    if(waiting)leavePeerTest=true;
-                    else{
-                        // The solo controller wasn't polled during the paired test.
-                        // Let a held Pause return to the menu without resuming play.
-                        releaseTestPause=layout!=0;
-                        pauseState.inputTest=false;
-                        wasTesting=false;
-                        kzgsSetArcadeCrosshair(0);
-                        kzgsSetArcadeCrosshair(1);
-                        if(qaDual)pauseTestStep=1;
-                        kzgsDismissPauseMenu();
-                        if(cursorHidden){ShowCursor();cursorHidden=false;}
-                        SetMouseCursor(MOUSE_CURSOR_ARROW);
-                    }
-                    WaitTime(1./60.);
-                    continue;
-                }
-                KzgsPauseInput live;
-                live.test=&d;
-                if(layout)live.secondTest=&second;
-                // Only the hidden integration fixture requests a GPU readback.
-                if((qaDual || (std::getenv("TC4_LINK_WINDOW_TEST") && std::getenv("TC4_TEST_INPUT_CAPTURE"))) && testFrames==32){
-                    KzgsPauseCapture capture;
-                    kzgsPresentPauseMenu(pauseSettings,pauseState,live,&capture);
-                    if(!capture.pixels.empty()){
-                        Image image{capture.pixels.data(),capture.width,capture.height,1,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-                        ExportImage(image,"input-test.png");
-                    }
-                    std::fprintf(stderr,"[TC4 input test] snapshot seen=%x pos=%.3f %.3f inside=%d\n",
-                                 d.seen,d.aimX,d.aimY,d.onScreen);
-                    if(layout)std::fprintf(stderr,"[TC4 input test] P2 snapshot seen=%x pos=%.3f %.3f inside=%d shots=%u/%u\n",
-                                 second.seen,second.aimX,second.aimY,second.onScreen,d.count[0],second.count[0]);
-                }else kzgsPresentPauseMenu(pauseSettings,pauseState,live);
-                WaitTime(1./60.);
-                continue;
-            }
+#include "../../../tc4-link/input_test.inl"
             const bool escape = arcadePlay && ((IsWindowFocused() && IsKeyPressed(KEY_ESCAPE)) ||
                 (!releaseTestPause && ((autoPad && IsWindowFocused() && padAction(vpn3::PadPause,true)) ||
                 (dedicatedPad && (device.pressed & 16u)))));
@@ -5400,7 +5107,7 @@ void PS2Runtime::run()
                 if(pauseTestTick && !chapterLink && std::getenv("TC4_TEST_DUAL"))
                     pauseState.chooseTest=true;
                 pauseState.p2Keyboard=pauseSettings.localProfiles ?
-                    (!mode || (mode!='r' && mode!='d')) : pauseSettings.keyboardOnly;
+                    (!mode || (mode!='r' && mode!='d' && mode!='s')) : pauseSettings.keyboardOnly;
                 if(pauseTestTick && pauseSettings.localProfiles) {
                     pauseState.testPanel=vpn3::setting("TC4_TEST_BIND_PANEL",0,0,2);
                     if(pauseState.testPanel) {
@@ -5542,7 +5249,7 @@ void PS2Runtime::run()
                             pauseTestResumeX = (pauseTestRetry || std::getenv("TC4_TEST_CHAPTER_TAB")) ? capture.retryX : pauseTestQuit ? capture.quitX : capture.resumeX;
                             pauseTestResumeY = (pauseTestRetry || std::getenv("TC4_TEST_CHAPTER_TAB")) ? capture.retryY : pauseTestQuit ? capture.quitY : capture.resumeY;
                             if(pauseState.chooseTest && std::getenv("TC4_TEST_DUAL")){
-                                pauseState.testLayout=vpn3::setting("TC4_TEST_DUAL",1,1,4);
+                                pauseState.testLayout=vpn3::setting("TC4_TEST_DUAL",1,1,5);
                                 pauseState.chooseTest=false;
                                 pauseState.inputTest=true;
                                 pauseTestResumeX=-1;
@@ -5606,7 +5313,11 @@ void PS2Runtime::run()
                         }
                     }
                     if (previous != pauseSettings)
+                    {
                         applyVpn3PauseSettings(pauseSettings);
+                        syncBorder();
+                        setOutputs(outputOwner && pauseSettings.cabinetOutputs);
+                    }
                     pauseMenuPresented = true;
                 }
                 if (resume)
@@ -5775,7 +5486,9 @@ void PS2Runtime::run()
         {
             const bool focused = IsWindowFocused();
             const auto mouse = GetMousePosition();
-            vpn3::Point pointer{mouse.x, mouse.y};
+            const int sensitivity=pauseSettings.sensitivity[pauseSettings.secondCabinet];
+            const bool scaledDesktop=gpuPresentation && !rawMode && !dedicatedPad && focused && sensitivity!=100;
+            auto pointer=desktopAim.update({mouse.x,mouse.y},int(screenWidth),int(screenHeight),sensitivity,scaledDesktop);
             vpn3::Point curvature{};
 #ifdef PS2X_HAVE_KZGS
             if (gpuPresentation)
@@ -5785,7 +5498,8 @@ void PS2Runtime::run()
             }
 #endif
 #if defined(PS2X_HAVE_KZGS) && defined(_WIN32)
-            if(rawMode)pointer={device.x*screenWidth,device.y*screenHeight};
+            if(rawMode==3)pointer={dstRect.x+device.x*dstRect.width,dstRect.y+device.y*dstRect.height};
+            else if(rawMode)pointer={device.x*screenWidth,device.y*screenHeight};
 #endif
             const vpn3::Viewport viewport{dstRect.x, dstRect.y, dstRect.width, dstRect.height};
             const uint64_t frame = m_memory.gs().vsyncTick.load(std::memory_order_acquire);
@@ -5843,15 +5557,20 @@ void PS2Runtime::run()
                     pedal=padAction(vpn3::PadReload,false);
                 }
             }
+            const bool cycle=(rawMode || dedicatedPad) ? device.active && (device.pressed&128u) :
+                focused && ((nextWeaponBinding && bindingPressed(nextWeaponBinding)) ||
+                            (autoPad && padAction(vpn3::PadNextWeapon,true)));
+            if(tc4Cabinet && cycle && chapterStatus.load()>0)tc4NextWeapon.store(true);
             const bool scaledMouseSight = pauseSettings.sight >= vpn3::HighContrastSight ||
                 pauseSettings.sightSize[0] != 100 || pauseSettings.sightThickness[0] != 100;
             const bool mouseAims = !padOwnsPlayerOne;
             if (mouseAims)
                 mouseAimOffset = {static_cast<double>(pauseSettings.mouseAimOffsetX),
                                   static_cast<double>(pauseSettings.mouseAimOffsetY)};
-            const bool mouseOverlay = gpuPresentation && !rawMode && scaledMouseSight && focused && mouseAims &&
+            const bool mouseOverlay = (scaledDesktop && mouseAims) ||
+                (gpuPresentation && !rawMode && scaledMouseSight && focused && mouseAims &&
                 pointer.x >= viewport.x && pointer.y >= viewport.y &&
-                pointer.x < viewport.x + viewport.width && pointer.y < viewport.y + viewport.height;
+                pointer.x < viewport.x + viewport.width && pointer.y < viewport.y + viewport.height);
             drawSight[0] |= mouseOverlay;
             const bool hideCursor = padOwnsPlayerOne || rawMode || mouseOverlay ||
                 (focused && pauseSettings.sight == vpn3::HiddenSight);

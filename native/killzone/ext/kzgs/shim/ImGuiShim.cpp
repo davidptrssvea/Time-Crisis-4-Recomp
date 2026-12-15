@@ -186,6 +186,7 @@ namespace
 			return "F" + std::to_string(key - 289);
 		switch (key)
 		{
+			case 0: return "Unassigned";
 			case -1: return "Left mouse button";
 			case -2: return "Right mouse button";
 			case -3: return "Middle mouse button";
@@ -334,7 +335,9 @@ namespace
 		if (ImGui::Combo("Anisotropic filtering", &af, "Off\0" "2x\0" "4x\0" "8x\0" "16x\0"))
 			settings.af = af_levels[af];
 		int border = settings.border == 150 ? 2 : settings.border == 100 ? 1 : 0;
-		if (ImGui::Combo("Light gun border", &border, "Off\0Normal\0Thick\0"))
+        const char* mode=std::getenv("TC4_LINK_INPUT");
+        if (ImGui::Combo("Light gun border", &border, mode && *mode=='s' ?
+            "Auto (Sinden)\0Normal\0Thick\0" : "Off\0Normal\0Thick\0"))
 			settings.border = border == 2 ? 150 : border == 1 ? 100 : 0;
 		ImGui::PopItemWidth();
 		ImGui::Checkbox("FXAA", &settings.fxaa);
@@ -376,6 +379,14 @@ namespace
                 ImGui::Combo("Player input", &settings.playerMode,
                     "Automatic\0Mouse + keyboard\0Light gun (Raw Input)\0Single player (auto)\0Mouse (Raw Input)\0");
         }
+        auto& sensitivity=settings.sensitivity[menu.editSecond];
+        ImGui::SliderInt("Mouse sensitivity", &sensitivity, 10, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        if(ImGui::Button("Reset to 100%")) sensitivity=100;
+        ImGui::SameLine();
+        ImGui::TextDisabled("Relative movement only");
+        if(current && !(settings.secondCabinet && std::getenv("TC4_LINK_LOCAL"))){
+            ImGui::Checkbox("Game-driven recoil (MAME outputs)", &settings.cabinetOutputs);
+        }
         if(settings.localProfiles && menu.editSecond) {
             int bank=menu.p2Keyboard ? 0 : 1;
             if(ImGui::Combo("Bindings", &bank, "Keyboard\0Mouse / Raw Input\0"))
@@ -388,7 +399,8 @@ namespace
         ImGui::PopItemWidth();
         ImGui::Spacing();
         auto& keys=settings.keysFor(menu.editSecond,menu.keyboardMap());
-        for (int action=0; action<vpn3::ControlCount; ++action)
+        for (const int action : {vpn3::Shoot,vpn3::Reload,vpn3::NextWeapon,vpn3::Coin,vpn3::Start,
+                                 vpn3::Fullscreen,vpn3::Screenshot})
         {
 			ImGui::PushID(action);
 			const auto label = BindingName(keys[action]) + "###binding";
@@ -396,6 +408,10 @@ namespace
 				frame.menu.binding = action;
 			ImGui::SameLine();
 			ImGui::TextUnformatted(vpn3::controlBindings[action].label);
+            if(action==vpn3::NextWeapon && keys[action]){
+                ImGui::SameLine();
+                if(ImGui::SmallButton("Clear"))keys[action]=0;
+            }
 			ImGui::PopID();
 		}
 		ImGui::Spacing();
@@ -494,7 +510,7 @@ namespace
         if(frame.menu.editSecond && !std::getenv("TC4_LINK_ID"))
             ImGui::TextDisabled("Saved for local co-op.");
         else if(const char* mode=std::getenv("TC4_LINK_INPUT")) {
-            if(*mode=='r' || *mode=='d' || (*mode=='m' && !frame.menu.editSecond) ||
+            if(*mode=='r' || *mode=='s' || *mode=='d' || (*mode=='m' && !frame.menu.editSecond) ||
                (*mode=='k' && !frame.menu.editSecond && frame.settings.localProfiles))
                 ImGui::TextDisabled("Controller inactive in this input mode.");
         } else if(frame.settings.playerMode!=0 && frame.settings.playerMode!=3)
@@ -625,7 +641,7 @@ namespace
             label(half,50,15,dim,"Esc   Back",.5f);
             const float progress=std::max(d.exitProgress,p2.exitProgress);
             if(progress>0)draw->AddRectFilled(at(half-52,69),at(half-52+104*progress,72),teal);
-            const char* names[]={"Shoot","Pedal","Coin","Start","Pause","Fullscr.","Capture"};
+            const char* names[]={"Shoot","Pedal","Coin","Start","Pause","Fullscr.","Capture","Weapon"};
             for(int i=0;i<2;++i){
                 const auto& p=i?p2:d;
                 const auto color=colors[i];
@@ -642,8 +658,8 @@ namespace
                 draw->AddRectFilled(at(a+10,bottom+10),at(a+14,bottom+27),color,2*s);
                 label(a+22,bottom+10,16,color,i?"PLAYER 2":"PLAYER 1");
                 label(b-11,bottom+10,15,dim,p.showPad?"Hold Pause  1.2 s to exit":p.showMouse?"Mouse buttons":"",1);
-                const float cell=(b-a-16)/7;
-                for(int j=0;j<7;++j){
+                const float cell=(b-a-16)/8;
+                for(int j=0;j<8;++j){
                     const bool held=p.held&(1u<<j),pulse=p.pulse&(1u<<j),seen=p.seen&(1u<<j);
                     const float x0=a+8+cell*j,mid=x0+cell*.5f;
                     draw->AddRectFilled(at(x0+2,bottom+34),at(x0+cell-2,bottom+81),
@@ -716,9 +732,9 @@ namespace
         if(d.showPad)gyroCard(settings.secondCabinet,W*.5f-182,W*.5f+182);
         const float bottom=H-140;
         draw->AddRectFilled(at(12,bottom),at(W-12,H-12),panel,8*s);
-        constexpr const char* names[]={"Shoot","Pedal","Coin","Start","Pause","Fullscreen","Screenshot"};
-        const float cell=(W-40)/7;
-        for(int i=0;i<7;++i){
+        constexpr const char* names[]={"Shoot","Pedal","Coin","Start","Pause","Fullscreen","Screenshot","Weapon"};
+        const float cell=(W-40)/8;
+        for(int i=0;i<8;++i){
             bool held=d.held&(1u<<i), pulse=d.pulse&(1u<<i), seen=d.seen&(1u<<i);
             const float x=20+i*cell,mid=x+cell*.5f;
             draw->AddRectFilled(at(x+3,bottom+9),at(x+cell-3,bottom+64),
@@ -927,6 +943,7 @@ namespace
                 option(2,"Two gamepads   /   Gyro calibration");
                 option(3,"Two light guns   /   Raw Input");
                 option(4,"Two mice   /   Raw Input");
+                option(5,"Two Sinden light guns   /   Per-window borders");
                 ImGui::Spacing();
                 ImGui::TextDisabled("Single player");
                 option(0,"P1 only   /   Current controls");

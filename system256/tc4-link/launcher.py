@@ -199,6 +199,7 @@ class Launcher:
                 "Two gamepads (stick / gyro)",
                 "Two light guns (Raw Input)",
                 "Two mice (Raw Input)",
+                "Two Sinden light guns (per-window borders)",
             )
         else:
             self.pad["values"] = ("Mouse and keyboard", "Gamepad (stick / gyro)", "Light gun (Raw Input)", "Mouse (Raw Input)")
@@ -209,7 +210,7 @@ class Launcher:
             self.token.configure(state="readonly" if host else "normal")
             self.copy.grid() if host else self.copy.grid_remove()
         choice = self.preferences.get(m)
-        self.pad.current(int(choice) if choice in ("1", "2", "3") else 0)
+        self.pad.current(int(choice) if choice in ("1", "2", "3") or (m == "local" and choice == "4") else 0)
         self.aspect.current(0)
         self.res.current(0)
         self.instructions()
@@ -248,6 +249,9 @@ class Launcher:
                 "Left-click with P1 first, then P2 to pair the devices.",
                 "P1 uses 5 and Enter. P2 uses 6 and 2. Change these in the pause menu.",
             ] if local else [lines[0], mouse])
+            if local and self.pad.current() == 4:
+                lines[0] = "Aim inside each white border and pair P1 first, then P2."
+                lines.append("Use a separate absolute mouse device for each Sinden.")
             if self.pad.current() == 2:
                 lines.append("Use absolute mouse mode and calibrate each window separately.")
         self.how.configure(
@@ -392,7 +396,7 @@ class Launcher:
         if mode == "solo":
             controls = (("a",), ("1",), ("r",), ("d",))[self.pad.current()]
         elif mode == "local":
-            controls = (("m", "k"), ("1", "2"), ("r", "r"), ("d", "d"))[self.pad.current()]
+            controls = (("m", "k"), ("1", "2"), ("r", "r"), ("d", "d"), ("s", "s"))[self.pad.current()]
             self.layout.configure(state="normal")
         else:
             controls = (("m", "m"), ("1", "1"), ("r", "r"), ("d", "d"))[self.pad.current()]

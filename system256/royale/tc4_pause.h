@@ -7,7 +7,7 @@
 
 namespace vpn3
 {
-	enum Control { Shoot, Reload, Coin, Start, Fullscreen, Screenshot, ControlCount };
+	enum Control { Shoot, Reload, Coin, Start, Fullscreen, Screenshot, NextWeapon, ControlCount };
 	struct ControlBinding
 	{
 		const char* id;
@@ -22,6 +22,7 @@ namespace vpn3
 		{"start", "VPN3_BIND_START", "Start", 257},
 		{"fullscreen", "VPN3_BIND_FULLSCREEN", "Fullscreen", 300},
 		{"screenshot", "VPN3_BIND_SCREENSHOT", "Screenshot", 301},
+		{"next_weapon", "VPN3_BIND_NEXT_WEAPON", "Next weapon", 0},
 	}};
 	enum Sight { StandardSight, BlueCircleSight, RedSquareSight, HighContrastSight, CustomSight, HiddenSight };
 	inline constexpr std::array<std::string_view, 6> sights{"standard", "blue-circle", "red-square", "high-contrast", "custom", "off"};
@@ -29,7 +30,7 @@ namespace vpn3
 	inline constexpr int maxSightThickness = 300;
 	inline constexpr int maxMouseAimOffset = 64;
 	enum PlayerMode { Automatic, MouseAndController, TwoLightGuns, SinglePlayer, RawRelative };
-	enum PadAction { PadShoot, PadReload, PadCoin, PadStart, PadPause, PadActionCount };
+	enum PadAction { PadShoot, PadReload, PadCoin, PadStart, PadPause, PadNextWeapon, PadActionCount };
 	struct PadBinding
 	{
 		const char* id;
@@ -50,7 +51,8 @@ namespace vpn3
 		{"p2_reload", "VPN3_P2_RELOAD", "Pedal", "Default (LT / B)", padButtonMask(10) | padButtonMask(6)},
 		{"p2_coin", "VPN3_P2_COIN", "Insert coin", "Default (View)", padButtonMask(13)},
 		{"p2_start", "VPN3_P2_START", "Start", "Default (Start)", padButtonMask(15)},
-		{"p2_pause", "VPN3_P2_PAUSE", "Pause", "Default (Y)", padButtonMask(5)}
+		{"p2_pause", "VPN3_P2_PAUSE", "Pause", "Default (Y)", padButtonMask(5)},
+		{"p2_next_weapon", "VPN3_P2_NEXT_WEAPON", "Next weapon", "Unassigned", 0}
 	}};
 
 	inline constexpr uint32_t padActionMask(const std::array<int, PadActionCount>& buttons, PadAction action)
@@ -112,7 +114,9 @@ struct KzgsPauseSettings
         return keyboard == keyboardOnly ? bindings : extraBindings;
     }
 
-	int windowMode = 0;
+	std::array<int, 2> sensitivity{100, 100};
+    bool cabinetOutputs = false;
+    int windowMode = 0;
 	bool operator==(const KzgsPauseSettings&) const = default;
 };
 
@@ -152,7 +156,7 @@ struct TC4InputTest
     float shotX=-1,shotY=-1,exitProgress=0;
     unsigned held=0, seen=0, pulse=0, mouse=0, pad=0, arrows=0;
     int lastKey=0;
-    std::array<unsigned,7> count{};
+    std::array<unsigned,8> count{};
     bool showMouse=false, showPad=false, showKeys=false;
 };
 

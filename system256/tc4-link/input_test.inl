@@ -5,11 +5,16 @@
                 using Clock=std::chrono::steady_clock;
                 const auto now=Clock::now();
                 const bool focused=IsWindowFocused();
-                const auto mouse=GetMousePosition();
                 const bool opening=!wasTesting;
+                if(opening)testAim={};
+                const auto desktop=GetMousePosition();
+                const auto mouse=testAim.update({desktop.x,desktop.y},GetScreenWidth(),GetScreenHeight(),
+                    pauseSettings.sensitivity[pauseSettings.secondCabinet],
+                    focused && (layout==1 || (!layout && !rawMode && !dedicatedPad)));
                 if(opening){
                     wasTesting=true;
                     testFrames=0;
+                    syncBorder(layout);
                     for(auto& seat:monitors){
                         seat={};
                         seat.pauseSince=now;
@@ -59,15 +64,16 @@
                     // Logical controls use the edited bindings even before Resume.
                     unsigned held=0,edges=0;
                     if(dedicatedPad || rawMode){
-                        held=device.held&31u;
-                        edges=device.pressed&31u;
+                        held=device.held&159u;
+                        edges=device.pressed&159u;
                     }
-                    if(padReady)for(int i=0;i<5;++i){
-                        if(padAction(i,false))held|=1u<<i;
-                        if(padAction(i,true))edges|=1u<<i;
+                    if(padReady)for(int i=0;i<vpn3::PadActionCount;++i){
+                        const unsigned bit=1u<<(i==vpn3::PadNextWeapon?7:i);
+                        if(padAction(i,false))held|=bit;
+                        if(padAction(i,true))edges|=bit;
                     }
                     for(int i=0;i<vpn3::ControlCount;++i){
-                        if(i<4 && (rawMode || dedicatedPad))continue;
+                        if(!keys[i] || ((i<4 || i==vpn3::NextWeapon) && (rawMode || dedicatedPad)))continue;
                         if(layout==2 && i>=4 && keys[i]<0)continue;
                         const int key=keys[i];
                         const unsigned bit=1u<<(i<4?i:i+1);
@@ -85,7 +91,7 @@
                     else if(std::hypot(stick.x,stick.y)>.19 || d.pad)testPad=true;
 
                     d.active=(rawMode || dedicatedPad)?device.active:focused;
-                    d.source=rawMode==1?"Raw Input  /  Light gun":rawMode?"Raw Input  /  Mouse":
+                    d.source=rawMode==3?"Sinden  /  White frame":rawMode==1?"Raw Input  /  Light gun":rawMode?"Raw Input  /  Mouse":
                         mode=='k'?(device.connected?"Keyboard + XInput":"Keyboard"):
                         dedicatedPad?(device.motion?"Gamepad + gyro":"Gamepad"):testPad?"Gamepad":"Mouse + keyboard";
                     d.setup=device.setup!=0;
@@ -97,7 +103,8 @@
                         seat.point=vpn3::gyro_aim(vpn3::move_pad_aim(seat.point,dedicatedPad?vpn3::Point{device.x,device.y}:stick,dt,d.wide),device.turnX,device.turnY,device.center,d.wide);
                         p={view.x+seat.point.x*view.width,view.y+seat.point.y*view.height};
                     }else{
-                        if(rawMode)p={device.x*sw,device.y*sh};
+                        if(rawMode==3)p={view.x+device.x*view.width,view.y+device.y*view.height};
+                        else if(rawMode)p={device.x*sw,device.y*sh};
                         offset=index?vpn3::Point{double(peerSight.dx),double(peerSight.dy)}:
                             vpn3::Point{double(pauseSettings.mouseAimOffsetX),double(pauseSettings.mouseAimOffsetY)};
                     }
@@ -114,7 +121,7 @@
                     d.held=held;
                     d.seen|=edges;
                     d.pulse=0;
-                    for(int i=0;i<7;++i){
+                    for(int i=0;i<8;++i){
                         if(edges&(1u<<i)){
                             ++d.count[i];
                             seat.pulseUntil[i]=now+std::chrono::milliseconds(170);
@@ -138,7 +145,7 @@
                             padMasks[j]=vpn3::padActionMask(buttons,static_cast<vpn3::PadAction>(j));
                         const auto& keys=pauseSettings.keysFor(i!=0,layout==1 && i==1);
                         TC4Input sampleInput{};
-                        tc4testpoll(GetWindowHandle(),layout,i,int(opening),keys.data(),padMasks,&sampleInput);
+                        tc4testpoll(GetWindowHandle(),layout,i,int(opening),keys.data(),padMasks,pauseSettings.sensitivity[i],&sampleInput);
                         const char type=layout==1?(i?'k':'m'):(i?'2':'1');
                         const int raw=layout>=3?layout-2:0;
                         sample(i,sampleInput,type,raw,false,!raw && type!='m',keys);
@@ -160,6 +167,7 @@
                         kzgsSetArcadeCrosshair(1);
                         if(qaDual)pauseTestStep=1;
                         kzgsDismissPauseMenu();
+                        syncBorder();
                         if(cursorHidden){ShowCursor();cursorHidden=false;}
                         SetMouseCursor(MOUSE_CURSOR_ARROW);
                     }

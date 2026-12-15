@@ -52,6 +52,19 @@ def test_profiles(root):
         play.save_choices(home / play.SETTINGS, {"window_mode": "99"})
         _, env = play.profile(1, False, '', '', home=home)
         assert env["VPN3_WINDOW_MODE"] == "0"
+        for side, gain in [(1, '50'), (2, '200')]:
+            path = base / f'link-local-{side}' / play.SETTINGS
+            play.save_choices(path, {'sensitivity': gain, 'border': '0', 'cabinet_outputs': '1',
+                                     'next_weapon': '-3', 'keys_next_weapon': '81', 'p2_next_weapon': '8'})
+            _, env = play.profile(side, True, 'test', 's')
+            assert env['TC4_LINK_INPUT'] == 's' and env['VPN3_SINDEN_BORDER'] == '0'
+            assert env['VPN3_CABINET_OUTPUTS'] == '1' and env['VPN3_SENSITIVITY'] == gain
+            assert env['VPN3_BIND_NEXT_WEAPON'] == '-3' and env['VPN3_KEYS_NEXT_WEAPON'] == '81'
+            assert env['VPN3_P2_NEXT_WEAPON'] == '8'
+            play.save_choices(path, {'sensitivity': '301', 'cabinet_outputs': '2'})
+            _, env = play.profile(side, True, 'test', 'r')
+            assert 'VPN3_SENSITIVITY' not in env and 'VPN3_CABINET_OUTPUTS' not in env
+        print('PASS: independent mouse gains, Sinden layout, cabinet outputs and optional bindings')
         prefs.unlink()
         (base / 'local-play' / play.SETTINGS).write_text('resolution=4k\n')
         _, env = play.profile(1, False, '', '', home=base/'local-play')

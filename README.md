@@ -26,6 +26,14 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **Playing with light guns?** Choose **Light gun (Raw Input)** in Solo or **Two light guns (Raw Input)** for local co-op. During Raw Input play the Windows pointer stays inside the focused game window, so a mouse-button pedal is less likely to click the desktop when you aim past the edge. Pause or switch windows to release the pointer. To hide the aiming overlay, choose **Esc → Controls → Player 1 or Player 2 → Crosshair → Off**.
 
+**Two Sindens (experimental)** — In Local co-op, select **Two Sinden light guns (per-window borders)**. Aim inside the first white frame and click with P1, then repeat with P2. Each gun must report a separate absolute mouse position. This preset maps each device to its own game view and adds the borders automatically. For a desktop-wide calibration, use the regular Raw Input option. You can check both devices in Solo under **Esc → Input Test → Two Sinden light guns**.
+
+**Mouse sensitivity** — Under **Esc → Controls**, each player can set a gain from 10% to 300%. The default is 100%. This scales ordinary and relative Raw Input mouse movement. Absolute Raw Input coordinates keep their calibration.
+
+**Next weapon** — Bind this optional action under **Controls** or **Gamepad** for either player. Press once to cycle available weapons in regular combat, even out of cover. Leave it unassigned for the original controls. Scripted equipment stays under game control.
+
+**Game-driven recoil** — Enable **Game-driven recoil (MAME outputs)** under **Esc → Controls** to send shot events to a compatible local output client. The game identifier is `timecrs4`. In local co-op enable it in the P1 window for both players. The loopback connection on port 8000 carries separate `P1_GunRecoil` and `P2_GunRecoil` signals. This option starts off.
+
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
 **At the mode select screen**, choose Link Play on the **right for P1** and on the **left for P2**. On LAN, both PCs need the same build and the host picks the starting chapter.

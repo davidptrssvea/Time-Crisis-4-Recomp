@@ -24,7 +24,7 @@ using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 constexpr int port = 8000;
 constexpr size_t clientLimit = 8;
-constexpr char gameName[] = "vnight";
+constexpr char gameName[] = "timecrs4";
 constexpr std::array names{"P1_LmpStart", "P2_LmpStart", "P1_GunRecoil", "P2_GunRecoil"};
 using Outputs = std::array<bool, names.size()>;
 constexpr size_t firstRecoil = 2;
@@ -74,7 +74,7 @@ public:
         const int error = WSAStartup(MAKEWORD(2, 2), &data);
         if (error != 0)
         {
-            std::fprintf(stderr, "[VPN3 OUTPUT] Winsock initialization failed (%d).\n", error);
+            std::fprintf(stderr, "[TC4 OUTPUT] Winsock initialization failed (%d).\n", error);
             return;
         }
         winsockReady = true;
@@ -90,12 +90,12 @@ public:
             bind(listener, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) != 0 ||
             listen(listener, static_cast<int>(clientLimit)) != 0 || !setNonblocking(listener))
         {
-            std::fprintf(stderr, "[VPN3 OUTPUT] Could not listen on 127.0.0.1:%d (%d).\n",
+            std::fprintf(stderr, "[TC4 OUTPUT] Could not listen on 127.0.0.1:%d (%d).\n",
                          port, WSAGetLastError());
             closeConnection(listener);
             return;
         }
-        std::fprintf(stderr, "[VPN3 OUTPUT] Listening on 127.0.0.1:%d.\n", port);
+        std::fprintf(stderr, "[TC4 OUTPUT] Listening on 127.0.0.1:%d.\n", port);
     }
 
     ~NetworkOutputs()
@@ -135,7 +135,7 @@ public:
         if (free == clients.end() || !setNonblocking(client) ||
             setsockopt(client, IPPROTO_TCP, TCP_NODELAY,
                        reinterpret_cast<const char *>(&noDelay), sizeof(noDelay)) != 0 ||
-            !sendBytes(client, "mame_start = vnight\r"))
+            !sendBytes(client, "mame_start = timecrs4\r"))
         {
             closeConnection(client);
             return;
@@ -365,7 +365,7 @@ CabinetOutputs::CabinetOutputs(bool enabled)
     }
     catch (const std::system_error &error)
     {
-        std::fprintf(stderr, "[VPN3 OUTPUT] Could not start output worker (%s).\n", error.what());
+        std::fprintf(stderr, "[TC4 OUTPUT] Could not start output worker (%s).\n", error.what());
     }
 }
 }

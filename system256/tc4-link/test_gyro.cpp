@@ -6,6 +6,7 @@ static int keyHeld;
 static SHORT testKey(int key){return keyHeld==key?SHORT(0x8000):0;}
 #define GetAsyncKeyState testKey
 #include "transport.cpp"
+#include "campaign_input.h"
 #undef GetAsyncKeyState
 #include "runtime/vpn3_aim.h"
 #include <cassert>
@@ -39,7 +40,51 @@ struct Fake {
     }
     void unplug(){SDL_CloseJoystick(stick);assert(SDL_DetachVirtualJoystick(id));}
 };
+static void testCabinetInput(){
+    Receiver r;
+    r.pair=r.guns=r.sinden=true;
+    r.bus=&r.solo;
+    HANDLE first=(HANDLE)uintptr_t(1),second=(HANDLE)uintptr_t(2),buttons=(HANDLE)uintptr_t(3);
+    r.identities.emplace(first,Receiver::Identity{GUID{1},first});
+    r.identities.emplace(second,Receiver::Identity{GUID{2},second});
+    r.identities.emplace(buttons,Receiver::Identity{GUID{2},second});
+    RAWMOUSE click{},pos{};
+    click.usButtonFlags=RI_MOUSE_LEFT_BUTTON_DOWN;
+    pos.usFlags=MOUSE_MOVE_ABSOLUTE;
+    pos.lLastX=16384;
+    r.receive(first,click);
+    r.receive(first,pos);
+    pos.lLastX=49152;
+    r.receive(second,pos);
+    r.receive(buttons,click);
+    assert(r.devices[0]==first && r.devices[1]==second);
+    assert(!r.solo.seat[0].pressed && !r.solo.seat[1].pressed);
+    assert(r.solo.seat[0].x==16384 && r.solo.seat[1].x==49152);
+    click.usButtonFlags=RI_MOUSE_MIDDLE_BUTTON_DOWN;
+    r.receive(buttons,click);
+    assert(!r.solo.seat[0].pressed && r.solo.seat[1].pressed==4);
+    int keys[]={-1,-2,53,257,300,301,-3};
+    TC4Input input{};
+    readActions(keys,4,4,input);
+    assert(input.pressed==128 && input.held==128);
+    r.remove(buttons);
+    assert(r.solo.seat[0].paired && !r.solo.seat[1].paired);
+
+    tc4::CampaignInput campaign;
+    unsigned ram[2400]={},*s=ram+1;
+    auto update=[&](int chapter,bool next){return campaign.tick((unsigned char*)ram,4,chapter,next);};
+    s[0x18c/4]=0x100000;s[0x44/4]=2;s[0x1bc/4]=30;
+    assert(!update(0,true) && s[0x1d4/4]==0);
+    assert(!update(1,true) && s[0x1d4/4]==2);
+    assert(!update(1,true) && s[0x1d4/4]==0);
+    s[0x1d4/4]=5;assert(!update(1,true) && s[0x1d4/4]==5);
+    ++s[0x1e0/4];
+    assert(update(1,false) && !update(1,false));
+    puts("PASS paired HID reports, optional bindings, shot events and slot guards");
+}
+
 int main(){
+    testCabinetInput();
     std::filesystem::create_directories(motion::file(0).parent_path());
     assert(!std::filesystem::exists(motion::file(0)) && !std::filesystem::exists(motion::file(1)));
     auto& h=motion::hub();

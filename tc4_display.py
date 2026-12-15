@@ -48,11 +48,12 @@ def pause_environment(path):
         "mouse_aim_offset_x": range(-64, 65), "mouse_aim_offset_y": range(-64, 65),
         "sight_size": range(50, 251), "p2_sight_size": range(50, 251),
         "sight_thickness": range(50, 301), "p2_sight_thickness": range(50, 301),
+        "sensitivity": range(10, 301), "cabinet_outputs": (0, 1),
         "guide_focus": (0, 1), "hd_ui": (0, 1), "arcade_safe": (0, 1),
     }
-    for action in ("shoot", "reload", "coin", "start", "pause"):
+    for action in ("shoot", "reload", "coin", "start", "pause", "next_weapon"):
         numeric["p2_" + action] = numeric["p1_" + action] = range(18)
-    for action in ("shoot", "reload", "coin", "start", "fullscreen", "screenshot"):
+    for action in ("shoot", "reload", "coin", "start", "fullscreen", "screenshot", "next_weapon"):
         numeric[action] = numeric["keys_" + action] = range(-5, 349)  # runtime validates unique key codes
     for name, valid in numeric.items():
         try:
@@ -64,7 +65,7 @@ def pause_environment(path):
         dest, value = name.upper(), str(number)
         if name in ("master", "music", "voice", "effects"):
             dest = "VOLUME_" + dest
-        elif name in ("shoot", "reload", "coin", "start", "fullscreen", "screenshot"):
+        elif name in ("shoot", "reload", "coin", "start", "fullscreen", "screenshot", "next_weapon"):
             dest = "BIND_" + dest
         elif name == "border":
             dest = "SINDEN_BORDER"
