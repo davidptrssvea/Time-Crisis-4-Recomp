@@ -8,7 +8,7 @@ static SHORT testKey(int key){return keyHeld==key?SHORT(0x8000):0;}
 #include "transport.cpp"
 #include "campaign_input.h"
 #undef GetAsyncKeyState
-#include "runtime/vpn3_aim.h"
+#include "../arcade-safe-r13/tc4_aim.h"
 #include <cassert>
 #include <chrono>
 #include <thread>
@@ -77,13 +77,43 @@ static void testCabinetInput(){
     assert(!update(0,true) && s[0x1d4/4]==0);
     assert(!update(1,true) && s[0x1d4/4]==2);
     assert(!update(1,true) && s[0x1d4/4]==0);
+    s[0x18c/4]=0x100045;s[0x1ac/4]=0x4001;
+    s[0x1b8/4]=150;s[0x1c0/4]=2;
+    for(unsigned n=1;n<=4;++n){
+        const unsigned slot=n%4;
+        assert(!update(1,true));
+        assert(s[0x1d4/4]==slot && s[0x1d8/4]==30);
+        assert(s[0x18c/4]==(0x45|((slot+1)<<20)));
+        assert(s[0x1ac/4]==(0x4001|(slot<<3)));
+    }
+    assert(!update(0,true) && !update(1,false) && s[0x1d4/4]==0);
+    s[0x18c/4]=0x500000;assert(!update(1,true) && s[0x1d4/4]==0);
+    s[0x18c/4]=0x100000;
     s[0x1d4/4]=5;assert(!update(1,true) && s[0x1d4/4]==5);
     ++s[0x1e0/4];
     assert(update(1,false) && !update(1,false));
     puts("PASS paired HID reports, optional bindings, shot events and slot guards");
 }
 
+static void testViewSwitch(){
+    for(double width : {640.,1280.,1920.,3840.}){
+        const vpn3::Viewport view{80.,0.,width,width*9/16};
+        auto aim=[&](double x,bool wide=true){
+            return tc4wide::sample({view.x+x,view.height/2},view,{},{8,0},wide);
+        };
+        assert(!aim(0).on_screen && !aim(width-1).on_screen);
+        assert(aim(0).normalized.x==0 && aim(width-1).normalized.x==1);
+        assert(aim(width*.01).on_screen && aim(width*.99).on_screen);
+        assert(aim(0,false).on_screen && !aim(-1,false).on_screen);
+        assert(tc4wide::sample({view.x+width*.5,0},view,{},{},true).on_screen);
+        assert(vpn3::move_pad_aim({.98,.5},{1,0},.05,true).x==1);
+        assert(vpn3::gyro_aim({.02,.5},-.2,0,false,true).x==0);
+    }
+    puts("PASS horizontal view switching and 4:3 bounds");
+}
+
 int main(){
+    testViewSwitch();
     testCabinetInput();
     std::filesystem::create_directories(motion::file(0).parent_path());
     assert(!std::filesystem::exists(motion::file(0)) && !std::filesystem::exists(motion::file(1)));

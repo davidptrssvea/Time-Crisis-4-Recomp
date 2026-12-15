@@ -96,13 +96,18 @@ inline Viewport fit_arcade_image(double width, double height) {
             image_width, image_height};
 }
 
+// Let sticks and gyro reach both horizontal view-switch edges in wide mode.
+inline double clamp_pad_x(double x, bool wide) {
+    return wide ? std::clamp(x, 0., 1.) : std::clamp(x, .045, .955);
+}
+
 inline Point move_pad_aim(Point position, Point stick, double seconds, bool wide = false) {
     const double length = std::hypot(stick.x, stick.y);
     if (length <= 0.19)
         return position;
     const double speed = (std::min(length, 1.0) - 0.19) / 0.81;
     const double movement = speed * speed * std::clamp(seconds, 0.0, 0.05) * 1.8 / length;
-    return {std::clamp(position.x + stick.x * movement * (wide ? 0.5625 : 0.75), 0.045, 0.955),
+    return {clamp_pad_x(position.x + stick.x * movement * (wide ? 0.5625 : 0.75), wide),
             std::clamp(position.y + stick.y * movement, 0.045, 0.955)};
 }
 
@@ -110,7 +115,7 @@ inline Point move_pad_aim(Point position, Point stick, double seconds, bool wide
 // analog stick dead zone or the render frame duration to them a second time.
 inline Point gyro_aim(Point p, double dx, double dy, bool reset, bool wide) {
     if(reset)return {.5,.5};
-    return {std::clamp(p.x+dx*(wide?9./16.:3./4.),.045,.955),
+    return {clamp_pad_x(p.x+dx*(wide?9./16.:3./4.),wide),
             std::clamp(p.y+dy,.045,.955)};
 }
 

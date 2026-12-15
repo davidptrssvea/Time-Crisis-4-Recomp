@@ -28,10 +28,19 @@ struct CampaignInput {
         // Only the four regular weapon slots. Leave special scenes, Continue,
         // ammo, fire cooldowns and pedal state entirely under game control.
         const unsigned slot=read(0x1d4);
-        if(slot>=4 || read(0x44)==0 || !(read(0x18c)&0x100000u))return shot;
+        const unsigned flags=read(0x18c);
+        const unsigned mode=(flags>>20)&15;
+        if(slot>=4 || read(0x44)==0 || mode<1 || mode>4)return shot;
         for(unsigned n=1;n<4;++n){
             const unsigned choice=(slot+n)%4;
             if(choice && !read(0x1b4+choice*4))continue;
+            // The cabinet cycles from the one-based mode, not the HUD index.
+            // Match both native encodings so a later cover press advances
+            // from the displayed slot, including after a chapter reload.
+            const unsigned selected=(flags&~0xf00000u)|((choice+1)<<20);
+            const unsigned controls=(read(0x1ac)&~0x78u)|(choice<<3);
+            std::memcpy(ram+state+0x18c,&selected,4);
+            std::memcpy(ram+state+0x1ac,&controls,4);
             const unsigned displayTicks=30;
             std::memcpy(ram+state+0x1d4,&choice,4);
             std::memcpy(ram+state+0x1d8,&displayTicks,4);
