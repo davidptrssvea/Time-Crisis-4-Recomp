@@ -94,9 +94,14 @@ class Launcher:
             )
 
         self.updates = updates.UpdateBar(area, self)
-        title = label("Solo & Link Play", 21)
-        title.configure(font=("Segoe UI", 23, "bold"))
-        title.pack(fill="x", pady=(0, 12))
+        header = tk.Frame(area, bg="#101928")
+        header.pack(fill="x", pady=(0, 12))
+        tk.Label(header, text="Solo & Link Play", font=("Segoe UI", 23, "bold"),
+                 bg="#101928", fg="#dfefff").pack(side="left")
+        self.arcade = play.arcade_choices(self.preferences)
+        self.make_button = button
+        self.arcade_button = button(header, "Arcade settings", self.arcade_settings)
+        self.arcade_button.pack(side="right")
         row = tk.Frame(area, bg="#101928")
         row.pack(fill="x", pady=(0, 14))
         for i, (mode, name) in enumerate(
@@ -130,8 +135,8 @@ class Launcher:
         tk.Label(language_row, text="Game language", fg="#9fb6d3", bg="#101928",
                  font=("Segoe UI", 10)).pack(side="left", padx=(0, 12))
         self.language = ttk.Combobox(language_row, state="readonly", width=24,
-                                     font=("Segoe UI", 10), values=("English", "Japanese"))
-        self.language.current(1 if self.preferences.get("game_language") == "ja" else 0)
+                                     font=("Segoe UI", 10), values=tuple(play.LANGUAGES.values()))
+        self.language.current(tuple(play.LANGUAGES).index(self.arcade["game_language"]))
         self.language.configure(width=12)
         self.language.pack(side="left", expand=True, fill="x")
         tk.Label(language_row, text="Window mode", fg="#9fb6d3", bg="#101928",
@@ -216,6 +221,70 @@ class Launcher:
         self.instructions()
         self.idle()
 
+    def arcade_settings(self):
+        if self.busy or self.updates.installing:
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Arcade settings")
+        win.transient(self.root)
+        win.resizable(False, False)
+        bg = "#101928"
+        win.configure(bg=bg, padx=22, pady=18)
+
+        def label(text, size=10, color="#dfefff"):
+            return tk.Label(win, text=text, font=("Segoe UI", size), fg=color, bg=bg, justify="left")
+
+        label("Arcade settings", 18).grid(row=0, columnspan=2, sticky="w")
+        label("Applies to Solo and both local players. Match settings on both PCs for LAN.",
+              10, "#9fb6d3").grid(row=1, columnspan=2, pady=(2, 14), sticky="w")
+
+        def field(row, name, values, index):
+            label(name, 11).grid(row=row, column=0, pady=5, sticky="w")
+            box = ttk.Combobox(win, values=values, state="readonly", font=("Segoe UI", 11))
+            box.current(index)
+            box.grid(row=row, column=1, sticky="ew")
+            return box
+
+        credit = field(2, "Credits", ("Insert coins", "Free Play"), int(self.arcade["free_play"]))
+        difficulty = field(3, "Difficulty", play.DIFFICULTY, int(self.arcade["difficulty"]))
+        lives = field(4, "Starting lives", play.LIVES, play.LIVES.index(self.arcade["lives"]))
+
+        def save():
+            changes = dict(free_play=str(credit.current()), difficulty=str(difficulty.current()),
+                           lives=lives.get(), game_language=tuple(play.LANGUAGES)[self.language.current()])
+            try:
+                play.save_choices(PREFS, changes)
+            except OSError as exc:
+                messagebox.showerror("Could not save arcade settings", str(exc), parent=win)
+                return
+            self.arcade.update(changes)
+            self.instructions()
+            win.destroy()
+
+        def service():
+            win.destroy()
+            self.select("solo")
+            self.toggle(operator=True)
+
+        bar = tk.Frame(win, bg=bg)
+        bar.grid(row=5, columnspan=2, sticky="ew", pady=(14, 18))
+        self.make_button(bar, "Save settings", save, True).pack(side="right")
+        self.make_button(bar, "Cancel", win.destroy).pack(side="right", padx=8)
+        ttk.Separator(win).grid(row=6, columnspan=2, sticky="ew")
+        label("Cabinet diagnostics", 13).grid(row=7, columnspan=2, sticky="w", pady=(14, 4))
+        label("Opens a separate Solo session. Use Up / Down and Enter.\n"
+              "Quit via Esc. Changes in Test Menu are temporary.\n"
+              "Link and battery warnings can appear on PC.", 10, "#9fb6d3").grid(
+                  row=8, columnspan=2, sticky="w")
+        self.make_button(win, "Open Test Menu", service).grid(row=9, columnspan=2, sticky="w", pady=(10, 0))
+        win.bind("<Escape>", lambda event: win.destroy())
+        win.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 2
+        win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        win.grab_set()
+        credit.focus_set()
+
     def controls_changed(self, event=None):
         self.preferences[self.mode.get()] = str(self.pad.current())
         self.instructions()
@@ -226,8 +295,14 @@ class Launcher:
         mouse = "Mouse    5 to insert coin, Enter to start. Left click to shoot, right click for pedal."
         gamepad = "Gamepad    View for coin, Start to play. Aim with either stick. RT/A to shoot, LT/B for pedal."
         keys = "P2    Arrow keys, right Ctrl and right Shift. 6 to insert coin, 2 to start."
+        free = self.arcade["free_play"] == "1"
+        if free:
+            mouse = "Mouse    Left click to shoot, right click for pedal."
+            gamepad = "Gamepad    Aim with either stick. RT/A to shoot, LT/B for pedal."
+            keys = "P2    Arrow keys, right Ctrl and right Shift."
         if self.mode.get()=="solo":
-            self.how.configure(text="Select Solo Play in the game. Press 5 to insert a coin and Enter to start.\n\nPress Esc and choose Input Test to check your controls before playing.")
+            start = "Free Play is on. Press the pedal alone to start." if free else "Press 5 to insert a coin and Enter to start."
+            self.how.configure(text=f"{start} Select Solo Play in the game.\n\nPress Esc and choose Input Test to check your controls before playing.")
             return
         if local:
             lines = (
@@ -247,6 +322,7 @@ class Launcher:
         if self.pad.current() >= 2:
             lines = ([
                 "Left-click with P1 first, then P2 to pair the devices.",
+                "Use the pedal for each player." if free else
                 "P1 uses 5 and Enter. P2 uses 6 and 2. Change these in the pause menu.",
             ] if local else [lines[0], mouse])
             if local and self.pad.current() == 4:
@@ -254,6 +330,8 @@ class Launcher:
                 lines.append("Use a separate absolute mouse device for each Sinden.")
             if self.pad.current() == 2:
                 lines.append("Use absolute mouse mode and calibrate each window separately.")
+        if free:
+            lines.insert(0, "Free Play is on. Press the pedal alone to start.")
         self.how.configure(
             text="\n".join(lines + ["Choose Link Play on the right for P1 and on the left for P2."])
         )
@@ -284,6 +362,7 @@ class Launcher:
         self.aspect.configure(state="readonly")
         self.res.configure(state="readonly")
         self.language.configure(state="readonly")
+        self.arcade_button.configure(state="normal")
         self.address.configure(state="normal")
         self.token.configure(state="readonly" if self.mode.get() == "host" else "normal")
         self.layout.configure(state="disabled")
@@ -352,7 +431,7 @@ class Launcher:
         action("Close", window.destroy)
 
 
-    def toggle(self):
+    def toggle(self, operator=False):
         if self.updates.installing:
             return
         if self.busy:
@@ -378,7 +457,7 @@ class Launcher:
                     "Player 2 audio", "Earlier versions muted Player 2 by default. Turn on Player 2 audio at 100%?",
                     detail="You can change this anytime in the second window under Esc > Audio > Master volume.", parent=self.root))
             play.save_choices(PREFS, {mode: str(self.pad.current()),
-                                     "game_language": "ja" if self.language.current() == 1 else "en"})
+                                     "game_language": tuple(play.LANGUAGES)[self.language.current()]})
         except OSError as exc:
             self.status.set(f"Unable to save input settings. {exc}")
             return
@@ -391,7 +470,7 @@ class Launcher:
         self.report_requested.clear()
         self.report_button.configure(state="normal")
         self.busy = True
-        for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.window_mode, self.language, self.address, self.token]:
+        for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.window_mode, self.language, self.arcade_button, self.address, self.token]:
             w.configure(state="disabled")
         if mode == "solo":
             controls = (("a",), ("1",), ("r",), ("d",))[self.pad.current()]
@@ -402,14 +481,14 @@ class Launcher:
             controls = (("m", "m"), ("1", "1"), ("r", "r"), ("d", "d"))[self.pad.current()]
         self.go.configure(text="End session")
         threading.Thread(
-            target=self.worker, args=(mode, controls, address, code, self.chapter.current(), display), daemon=True
+            target=self.worker, args=(mode, controls, address, code, self.chapter.current(), display, operator), daemon=True
         ).start()
 
     def worker(self, *args):
         msg = "Session ended."
         try:
             play.run(*args[:4], self.stop, lambda s: self.events.put((False, s)), self.tile,
-                     chapter=args[4], display=args[5], report_request=self.report_requested,
+                     chapter=args[4], display=args[5], operator=args[6], report_request=self.report_requested,
                      on_report=lambda data, show: self.events.put(("report", (data, show))))
         except Exception as exc:
             if not self.stop.is_set():

@@ -410,8 +410,7 @@ void Ps2Ipu::inputAvailable()
 size_t Ps2Ipu::takeOutput(uint8_t *destination, size_t maxBytes)
 {
     const size_t count = std::min(maxBytes, outputBytes());
-    std::copy_n(m_output.begin(), count, destination);
-    m_output.erase(m_output.begin(), m_output.begin() + static_cast<std::ptrdiff_t>(count));
+    m_output.drain(destination, count);
     m_releasedBytes -= count;
     return count;
 }
@@ -751,7 +750,7 @@ void Ps2Ipu::commandBdec()
     for (const int16_t *plane : {static_cast<const int16_t *>(luma), static_cast<const int16_t *>(cb), static_cast<const int16_t *>(cr)})
     {
         const auto *bytes = reinterpret_cast<const uint8_t *>(plane);
-        m_output.insert(m_output.end(), bytes, bytes + (plane == luma ? sizeof(luma) : sizeof(cb)));
+        m_output.append(bytes, bytes + (plane == luma ? sizeof(luma) : sizeof(cb)));
     }
 
     // Zero bits after a macroblock mean the slice ended: stop on the start code (SCD) or flag garbage (ECD).
@@ -1137,5 +1136,5 @@ void Ps2Ipu::emitMacroblock(const uint8_t *luma, const uint8_t *cb, const uint8_
             *out++ = static_cast<uint8_t>(packed >> 8u);
         }
     }
-    m_output.insert(m_output.end(), pixels, out);
+    m_output.append(pixels, out);
 }

@@ -84,7 +84,15 @@ The arcade cabinet put a dedicated voice speaker in front of the player. Enable 
 
 Start from the opening sequence, jump into **any of the nine areas across three stages**, or go directly to the **final battle**. In Solo, open **Esc → Chapters** to change chapters without reopening the game. Turn on **Practice Mode** for unlimited lives and repeat the boss encounters at the airport, in the laboratory or in the finale.
 
-Choose **English or Japanese** in the launcher. English is the default on either supported memory card. The installer, launcher and PC pause menu stay in English.
+Choose **English, Japanese or Spanish** in the launcher. English is the default on either supported memory card. Spanish uses the arcade game's own text. Some HUD labels remain in English. The installer, launcher and PC pause menu stay in English.
+
+### Arcade settings
+
+Open **Arcade settings** beside the launcher title. Pick **Free Play** or coin play, difficulty **A–E** and **1–9 starting lives**, then choose **Save settings**. New installations start with coins, C (Medium) and three lives. Both local players share these choices. Match the settings on both PCs for LAN play.
+
+With **Free Play** enabled, press the pedal on its own at the title screen, then select a mode. Holding the trigger and pedal together can open calibration.
+
+**Open Test Menu** starts the original cabinet diagnostics in a separate Solo session. Use **↑ / ↓** to select and **Enter** to confirm. Press **Esc → Quit Game** to return to the launcher. Cabinet changes here are temporary. Use the launcher for saved settings. The original board checks may report a missing link or battery on PC. Physical cabinet diagnostics are not fully emulated.
 
 ## Installation
 

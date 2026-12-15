@@ -2373,6 +2373,29 @@ void PS2Runtime::reportMissingFunction(uint8_t *rdram,
     }
 }
 
+#ifdef PS2X_HAVE_KZGS
+void tc4CabinetText(int x, int y, unsigned color, const char *text, size_t length);
+void tc4CabinetTextPresent();
+#endif
+
+static bool tc4FreePlay()
+{
+    static const bool enabled = vpn3::setting("TC4_FREE_PLAY", 0, 0, 1) != 0;
+    return enabled;
+}
+
+static bool tc4Service()
+{
+    static const bool enabled = vpn3::setting("TC4_OPERATOR_TEST", 0, 0, 1) != 0 &&
+                                !std::getenv("TC4_LINK_ID");
+    return enabled;
+}
+
+static uint16_t tc4ServiceKeys(bool up, bool down, bool enter)
+{
+    return (up ? 0x20u : 0u) | (down ? 0x10u : 0u) | (enter ? 0x02u : 0u);
+}
+
 bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
                                      R5900Context *ctx,
                                      uint32_t targetPc,
@@ -2381,6 +2404,27 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
                                      GuestBranchKind kind,
                                      const char *debugName)
 {
+#ifdef PS2X_HAVE_KZGS
+    // A49's Test Menu formats each label before submitting its field-based
+    // font sprites. Present those strings on the PC overlay in both fields.
+    if (sourcePc == 0x346DB0u && targetPc == 0x2B5080u && tc4Service())
+    {
+        const uint32_t ptr = getRegU32(ctx, 11);
+        if (ptr < PS2_RAM_SIZE)
+        {
+            const char *text = reinterpret_cast<const char *>(rdram + ptr);
+            const size_t length = strnlen(text, std::min<size_t>(128, PS2_RAM_SIZE - ptr));
+            tc4CabinetText(int(getRegU32(ctx, 5)), int(getRegU32(ctx, 6)) * 2, getRegU32(ctx, 10), text, length);
+            ctx->pc = fallthroughPc;
+            return true;
+        }
+    }
+#endif
+    // A49 reads coin options via the cabinet settings lock. Set only
+    // the Free Play flag in the live copy, including after a guest reset.
+    if (targetPc == 0x345DE0u && kind == GuestBranchKind::DirectCall && tc4FreePlay() && !tc4Service())
+        rdram[0xC1EF10u] |= 2u;
+
     // A49 game language getter. The delay slot has read the arcade setting
     // into s0. Select its return value before the original unlock and epilogue.
     // Leave the card, cabinet data and all other service settings untouched.
@@ -2388,12 +2432,25 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
     {
         static const int language = [] {
             const char *choice = std::getenv("TC4_GAME_LANGUAGE");
-            return choice && std::string_view(choice) == "ja" ? 0 : 1;
+            if (choice && std::string_view(choice) == "ja") return 0;
+            if (choice && std::string_view(choice) == "es") return 3;
+            return 1;
         }();
+        constexpr const char *names[] = {"Japanese", "English", "French", "Spanish"};
         static const bool logged = (std::fprintf(stderr, "[TC4 language] %s (card setting %u)\n",
-            language ? "English" : "Japanese", getRegU32(ctx, 16)), true);
+            names[language], getRegU32(ctx, 16)), true);
         (void)logged;
         SET_GPR_S32(ctx, 16, language);
+    }
+    // A49 game assignment reader. Both signed bytes are already in the
+    // saved registers at the unlock call. Leave the original card intact.
+    if (sourcePc == 0x2780B8u && targetPc == 0x345DD0u && kind == GuestBranchKind::DirectCall)
+    {
+        static const int lives = vpn3::setting("TC4_LIVES", 3, 1, 9);
+        static const int difficulty = vpn3::setting("TC4_DIFFICULTY", 2, 0, 4);
+        SET_GPR_S32(ctx, 16, difficulty);
+        SET_GPR_S32(ctx, 17, lives);
+        std::fprintf(stderr, "[TC4 arcade] lives=%d difficulty=%c\n", lives, 'A' + difficulty);
     }
     if (sourcePc == 0x1D8DA8u && targetPc == 0x3662A0u && std::getenv("TC4_TEST_CAMPAIGN"))
     {
@@ -4185,7 +4242,7 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             if(!tc4Practice.load())reserve=0;
             else if(current>0 && readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
                 unsigned lives=readVpn3Word(rdram,campaignState+0x44);
-                if(lives>=1 && lives<=5) {
+                if(lives>=1 && lives<=9) {
                     if(!reserve)std::fprintf(stderr,"[TC4 practice] active chapter=%d frame=%llu\n",current,(unsigned long long)frame);
                     if(lives>reserve)reserve=lives;
                     if(reserve<3)reserve=3;
@@ -4197,6 +4254,9 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             }
         }
 
+#ifdef PS2X_HAVE_KZGS
+        if (tc4Service()) tc4CabinetTextPresent();
+#endif
         tc4wide::tick.store(frame);
         tc4wide::Media screen=tc4wide::Media::none;
         if(validCampaign && stage==std::array<uint32_t,3>{1,0,0}) {
@@ -4381,8 +4441,15 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
         // Add occasional credits through JVS. The game can cap stored credits
         // even when the cabinet accepted every coin in the opening burst.
         const bool refill = testCampaign && age >= 2200u && age % 1200u == 0u;
-        const unsigned coins = insert ? 4u : refill ? 1u : 0u;
-        if (testCampaign && stage[0] == 0u && (start || coins != 0u))
+        const unsigned coins = tc4FreePlay() ? 0u : insert ? 4u : refill ? 1u : 0u;
+        if (testCampaign && stage[0] == 0u && tc4FreePlay())
+        {
+            // A49 prompts for the pedal in Free Play. Press it alone
+            // before selecting a mode to avoid the calibration shortcut.
+            pedal = age >= 110u && age < 135u;
+            fire = age >= 235u && age % 30u < 5u;
+        }
+        else if (testCampaign && stage[0] == 0u && (start || coins != 0u))
         {
             // Trigger and pedal held during credit insertion enter calibration.
             // Release both while starting or refilling credits from the title.
@@ -4396,7 +4463,11 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             if(fire && frame%8==4)
                 std::fprintf(stderr,"[TC4 aim] frame=%llu x=%.5f y=%.5f guest=%.5f,%.5f on=%d\n",(unsigned long long)frame,target.x,target.y,probe.normalized.x,probe.normalized.y,probe.on_screen);
         }
-        m_iopSubsystem->setArcadeControls({tc4Gun(probe, fire, start, pedal)}, coins);
+        auto gun = tc4Gun(probe, fire, start, pedal);
+        if (tc4Service() && testCampaign)
+            gun.buttons = tc4ServiceKeys(false, frame >= 1550 && frame < 1560,
+                                         frame >= 1900 && frame < 1910);
+        m_iopSubsystem->setArcadeControls({gun}, coins);
         return;
     }
     refreshVpn3StreamVolume(m_memory.getRDRAM(), vpn3Music);
@@ -4597,7 +4668,7 @@ void PS2Runtime::run()
     if (tc4Cabinet && !m_debugUiDrawCallback)
         m_gs.setDebugHistoryPaused(true);
     const int practiceChapter = tc4Cabinet ? 0 : vpn3PracticeChapter();
-    const bool freePlay = !tc4Cabinet && (practiceChapter || std::getenv("VPN3_FREE_PLAY") != nullptr);
+    const bool freePlay = tc4Cabinet ? tc4FreePlay() : (practiceChapter || std::getenv("VPN3_FREE_PLAY") != nullptr);
     std::array<int, 7> bindings{};
 #ifdef PS2X_HAVE_KZGS
     for (size_t action = 0; action < bindings.size(); ++action)
@@ -5626,6 +5697,9 @@ void PS2Runtime::run()
                             trigger.update(frame, aim, true, false, true);
                         const auto &position = !tc4Down && trigger.active(frame) ? trigger.shot() : aim;
                         guns[seat] = tc4Gun(position, firing, frame < startUntil[seat], pedal);
+                        if (tc4Service() && focused)
+                            guns[seat].buttons |= tc4ServiceKeys(IsKeyDown(KEY_UP), IsKeyDown(KEY_DOWN),
+                                                                IsKeyDown(KEY_ENTER));
                     }
                     continue;
                 }

@@ -24,6 +24,21 @@ from tc4_display import SETTINGS, pause_environment, read_settings  # noqa: E402
 
 
 UPDATE_NOTICE = None
+LANGUAGES = {"en": "English", "ja": "Japanese", "es": "Spanish"}
+DIFFICULTY = ("A   Very easy", "B   Easy", "C   Medium", "D   Hard", "E   Very hard")
+LIVES = tuple(str(i) for i in range(1, 10))
+
+
+def arcade_choices(prefs):
+    def choice(key, options, default):
+        value = prefs.get(key)
+        return value if value in options else default
+    return {
+        "game_language": choice("game_language", LANGUAGES, "en"),
+        "free_play": choice("free_play", ("0", "1"), "0"),
+        "lives": choice("lives", LIVES, "3"),
+        "difficulty": choice("difficulty", ("0", "1", "2", "3", "4"), "2"),
+    }
 
 
 def installation():
@@ -66,8 +81,8 @@ def profile(side, local, session_name, controls, *, home=None):
         env["TC4_UPDATE_NOTICE"] = UPDATE_NOTICE
     # The pause menu rewrites cabinet settings. Keep the language with the
     # launcher preferences so both local players always use the same choice.
-    language = read_settings(base / "link-controls.ini").get("game_language")
-    env["TC4_GAME_LANGUAGE"] = "ja" if language == "ja" else "en"
+    prefs = arcade_choices(read_settings(base / "link-controls.ini"))
+    env.update({"TC4_" + key.upper(): value for key, value in prefs.items()})
     env.update(
         VPN3_PLAY="1",
         VPN3_ASPECT_RATIO="4:3",
@@ -290,10 +305,11 @@ class SessionReport:
             state = "running" if code is None else f"exit 0x{code & 0xffffffff:08X}"
             lines.extend(["", f"P{side} | {state}"])
             options = []
-            for key in ("TC4_GAME_LANGUAGE", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
+            for key in ("TC4_GAME_LANGUAGE", "TC4_FREE_PLAY", "TC4_DIFFICULTY", "TC4_LIVES",
+                        "TC4_OPERATOR_TEST", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
                         "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
                 value = env.get(key, "")
-                if value in ("en", "ja", "fxaa", "off", "original", "720p", "1080p", "4k",
+                if value in (*LANGUAGES, "fxaa", "off", "original", "720p", "1080p", "4k",
                              "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
                     options.append(key.split("_", 1)[1] + "=" + value)
             lines.append("Launch: " + " ".join(options))
@@ -337,7 +353,7 @@ class SessionReport:
         return False
 
 
-def run(mode, controls, address, code, stop, status, tile, display=None, chapter=0, report_request=None, on_report=None):
+def run(mode, controls, address, code, stop, status, tile, display=None, chapter=0, report_request=None, on_report=None, operator=False):
     solo = mode == "solo"
     local = mode == "local"
     sides = [1, 2] if local else [2 if mode == "join" else 1]
@@ -361,7 +377,12 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
             chapter = sync_chapter(sock, keys, mode=="host", chapter, len(chapters.ENTRIES))
             relay = Relay(sock, keys, mm, sides[0])
             relay.start()
-        status("Starting game  ·  " + chapters.LABELS[chapter])
+        if operator and solo:
+            jobs[0][1]["TC4_OPERATOR_TEST"] = "1"
+            chapter = 0
+            status("Test Menu   •   Up / Down to select, Enter to confirm. Esc to quit.")
+        else:
+            status("Starting game  ·  " + chapters.LABELS[chapter])
         for home, _ in jobs:
             chapters.select(home, chapter)
         report = SessionReport(mode, chapter)
@@ -383,7 +404,7 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
                 games.append(p)
         tiled = False
         online = solo
-        if solo:
+        if solo and not operator:
             status("Choose Solo Play  ·  " + chapters.LABELS[chapter])
         started = time.monotonic()
         while not stop.wait(0.15):

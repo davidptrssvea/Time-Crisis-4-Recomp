@@ -395,7 +395,12 @@ namespace ps2x::iop::detail
                 const size_t players = take();
                 const size_t switchBytes = take();
                 byte(success);
-                byte(0u);
+                // JVS system switch 7 is the cabinet's latched TEST switch.
+                static const bool test = [] {
+                    const char *value = std::getenv("TC4_OPERATOR_TEST");
+                    return value && value[0] == '1' && !value[1] && !std::getenv("TC4_LINK_ID");
+                }();
+                byte(test ? 0x80u : 0u);
                 const size_t firstPlayer = used;
                 repeat(0u, players * switchBytes);
                 if (status == success && players != 0u && switchBytes != 0u)

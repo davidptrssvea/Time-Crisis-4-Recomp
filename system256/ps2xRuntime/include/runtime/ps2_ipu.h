@@ -4,7 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
+#include <cstring>
 #include <functional>
 #include <vector>
 
@@ -111,7 +111,38 @@ private:
     InputSource m_inputSource;
     std::vector<uint8_t> m_dmaInput;
     size_t m_dmaCursor = 0;
-    std::deque<uint8_t> m_output;
+    // DMA drains many small chunks. Keep a contiguous unread suffix and
+    // reclaim the prefix only when doing so moves at most the bytes consumed.
+    struct OutputFifo {
+        std::vector<uint8_t> bytes;
+        size_t head = 0;
+
+        size_t size() const noexcept { return bytes.size() - head; }
+        void clear() noexcept { bytes.clear(); head = 0; }
+
+        void append(const uint8_t *first, const uint8_t *last) {
+            if (head && head >= size()) {
+                const size_t unread = size();
+                std::memmove(bytes.data(), bytes.data() + head, unread);
+                bytes.resize(unread);
+                head = 0;
+            }
+            bytes.insert(bytes.end(), first, last);
+        }
+
+        void drain(uint8_t *destination, size_t count) {
+            if (!count) return;
+            std::memcpy(destination, bytes.data() + head, count);
+            head += count;
+            if (head == bytes.size()) clear();
+        }
+
+        // Decoder snapshots store unread bytes, independent of compaction.
+        void resize(size_t count) {
+            if (count) bytes.resize(head + count);
+            else clear();
+        }
+    } m_output;
     size_t m_releasedBytes = 0;
     uint64_t m_releaseCycles = 0;
 

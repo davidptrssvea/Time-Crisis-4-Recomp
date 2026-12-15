@@ -65,6 +65,18 @@ def test_profiles(root):
             _, env = play.profile(side, True, 'test', 'r')
             assert 'VPN3_SENSITIVITY' not in env and 'VPN3_CABINET_OUTPUTS' not in env
         print('PASS: independent mouse gains, Sinden layout, cabinet outputs and optional bindings')
+        bad = dict(game_language='xx', free_play='true', lives='0', difficulty='9')
+        assert play.arcade_choices(bad) == dict(game_language='en', free_play='0', lives='3', difficulty='2')
+        for lives, level in [('1', '0'), ('7', '3'), ('9', '4')]:
+            play.save_choices(prefs, dict(game_language='es', free_play='1', lives=lives, difficulty=level))
+            for side, local, session, home in [(1, False, '', base/'local-play'), (1, True, 'test', None),
+                                                (2, True, 'test', None), (1, False, 'test', None),
+                                                (2, False, 'test', None)]:
+                _, env = play.profile(side, local, session, '', home=home)
+                assert env['TC4_GAME_LANGUAGE'] == 'es' and env['TC4_FREE_PLAY'] == '1'
+                assert env['TC4_LIVES'] == lives and env['TC4_DIFFICULTY'] == level
+                assert 'TC4_OPERATOR_TEST' not in env
+        print("PASS: arcade preferences and Spanish for Solo, local and LAN, invalid defaults")
         prefs.unlink()
         (base / 'local-play' / play.SETTINGS).write_text('resolution=4k\n')
         _, env = play.profile(1, False, '', '', home=base/'local-play')

@@ -28,6 +28,8 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <vector>
 #include <string>
 
 // GImGui is renamed to KzGImGui by kzgs_imgui_rename.h, which makes imgui.cpp skip its own definition.
@@ -1238,6 +1240,61 @@ static void DrawUpdateNotice()
     dl->AddText(ImGui::GetFont(), h, {x,y}, IM_COL32(95,222,255,255), text);
 }
 
+// The guest supplies the formatted text, coordinates and highlight colors.
+// Publish entire fields so the render thread never sees a partial list.
+namespace {
+struct ServiceLine { int x, y; unsigned color; std::string text; };
+std::vector<ServiceLine> pendingLines, serviceLines;
+std::mutex serviceLock;
+}
+
+void tc4CabinetText(int x, int y, unsigned color, const char* text, size_t length)
+{
+    if (pendingLines.size() < 128 && length && x >= -640 && x < 640 && y >= 0 && y < 448)
+        pendingLines.push_back({x, y, color, std::string(text, length)});
+}
+
+void tc4CabinetTextPresent()
+{
+    std::lock_guard guard(serviceLock);
+    static int gap = 0;
+    if (pendingLines.empty() && ++gap < 4) return;
+    gap = 0;
+    static const bool trace = std::getenv("TC4_TEST_CAMPAIGN") != nullptr;
+    static unsigned fields = 0;
+    if (trace && fields++ % 60 == 0)
+        for (auto& line : pendingLines)
+            std::fprintf(stderr,"[TC4 menu] %d %d %08x %s\n",line.x,line.y,line.color,line.text.c_str());
+    serviceLines.swap(pendingLines);
+    pendingLines.clear();
+}
+
+static void DrawCabinetText()
+{
+    const auto screen = ImGui::GetIO().DisplaySize;
+    const float h = std::min(screen.y, screen.x * .75f);
+    const float w = h * 4.f / 3.f;
+    if (h < 1.f) return;
+    auto* dl = ImGui::GetForegroundDrawList();
+    const float size = h * 17.f / 448.f;
+    ImFont* font = ImGui::GetFont();
+    std::lock_guard guard(serviceLock);
+    for (const auto& line : serviceLines) {
+        const unsigned c = line.color;
+        const auto color = IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255);
+        float x = (screen.x - w) * .5f + w * line.x / 640.f;
+        const float y = (screen.y - h) * .5f + h * line.y / 448.f;
+        const float cell = w * 12.f / 640.f;
+        for (char ch : line.text) {
+            if (ch > ' ' && ch <= '~') {
+                const float advance = font->CalcTextSizeA(size, 100000.f, 0.f, &ch, &ch + 1).x;
+                dl->AddText(font, size, {x + (cell - advance) * .5f, y}, color, &ch, &ch + 1);
+            }
+            x += cell;
+        }
+    }
+}
+
 void ImGuiManager::RenderOSD()
 {
 	if (s_pause_frame)
@@ -1246,7 +1303,9 @@ void ImGuiManager::RenderOSD()
         else DrawPauseMenu(*s_pause_frame);
 		return;
 	}
-	DrawArcadeCrosshairs();
+    static const bool service = std::getenv("TC4_OPERATOR_TEST") != nullptr;
+    if (service) DrawCabinetText();
+    else DrawArcadeCrosshairs();
 	DrawLightGunSetup();
 	DrawUpdateNotice();
 	if (!g_kzgs_show_fps.load(std::memory_order_relaxed))
