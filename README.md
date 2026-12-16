@@ -116,7 +116,7 @@ Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder
 1. Put your original **TSF1-HA HDD CHD** and one **A49 card** in the same folder. Use a supported TSF1001 or TSF1002 `.ps2` card, or extract **`tsf1002-na-a.ic002`** (World) or **`tsf1001-na-a.ic002`** (Japan) directly. Keep the original `.ic002` filename. No PowerShell conversion is needed. The World `_spr.ic002` file is optional and cannot be used on its own.
 2. Add your System 256 BIOS (`r27v1602f.8g`) there or in a `bios` subfolder. You can also use **Choose BIOS** or supply a `sys256.zip` containing the same file.
 3. Run **Time-Crisis-4-Windows-Setup.exe**. Select the input folder and a different, empty destination. The first compilation can take several minutes.
-4. Open **Play Time Crisis 4.exe**. For a first run, choose **Solo** in the launcher and **Solo Play** in the game.
+4. Open **Time Crisis 4** from the Windows Start menu or run **Play Time Crisis 4.exe** in the installation folder. Setup adds the Start menu shortcut even if you skip the desktop shortcut. For a first run, choose **Solo** in the launcher and **Solo Play** in the game.
 
 | Default controls | Coin | Start | Aim | Shoot | Pedal |
 | --- | --- | --- | --- | --- | --- |

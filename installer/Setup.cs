@@ -240,14 +240,29 @@ sealed class Setup:Form {
    try{Directory.Delete(dir,true);}catch(Exception exc){File.AppendAllText(logFile,"Clean-up: "+exc.Message+Environment.NewLine);}
   }
  }
- static void Shortcut(string target){
-  var link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Time Crisis 4.lnk");
-  if(File.Exists(link))throw new IOException("A desktop shortcut already exists.");
+ static void Shortcut(string target,string folder,bool replace){
+  if(string.IsNullOrEmpty(folder))throw new IOException("Shortcut folder unavailable.");
+  Directory.CreateDirectory(folder);
+  var link=Path.Combine(folder,"Time Crisis 4.lnk");
+  if(!replace && File.Exists(link))throw new IOException("A desktop shortcut already exists.");
   var obj=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
   var item=obj.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,obj,new object[]{link});
   Action<string,string> set=(name,value)=>item.GetType().InvokeMember(name,BindingFlags.SetProperty,null,item,new object[]{value});
   set("TargetPath",target);set("WorkingDirectory",Path.GetDirectoryName(target));set("IconLocation",target+",0");
   item.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,item,null);
+ }
+ static string CreateShortcuts(string target,string programs,string desktop){
+  bool menuFailed=false;
+  try{Shortcut(target,programs,true);}catch(Exception){menuFailed=true;}
+  if(desktop!=null){
+   try{Shortcut(target,desktop,false);}
+   catch(Exception){
+    return menuFailed ? "Installed. Open the game from the installation folder." :
+     "Installed. Desktop shortcut unchanged. Use the Start menu.";
+   }
+  }
+  return menuFailed ? "Installed. Start menu shortcut unavailable. Open the installation folder." :
+   "Installation complete. Find Time Crisis 4 in the Start menu.";
  }
  void Progress(int n,string msg){
   BeginInvoke(new Action(delegate{bar.Width=track.Width*n/100;status.Text=msg;}));
@@ -272,9 +287,11 @@ sealed class Setup:Form {
    File.WriteAllText(log,"Time Crisis 4 Setup "+DateTime.Now+Environment.NewLine);
    await Task.Run(()=>Install(input,dest,bios,log,Progress));
    game=Path.Combine(dest,"Play Time Crisis 4.exe");
-   status.Text="Installation complete. Your original files are unchanged.";status.ForeColor=cyan;
+   status.Text=CreateShortcuts(game,
+    Environment.GetFolderPath(Environment.SpecialFolder.Programs,Environment.SpecialFolderOption.DoNotVerify),
+    shortcut.Checked ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) : null);
+   status.ForeColor=cyan;
    bar.Width=track.Width;
-   if(shortcut.Checked)try{Shortcut(game);}catch(Exception){status.Text="Installed. No new shortcut was created. Launch from the installation folder.";}
   }catch(Exception ex){
    status.Text=ex.Message;status.ForeColor=Color.FromArgb(255,154,160);bar.Width=0;
    if(File.Exists(log)){File.AppendAllText(log,ex.ToString());logButton.Visible=true;}
