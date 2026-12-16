@@ -4228,6 +4228,13 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
         std::array<uint32_t, 3> stage{};
         if (validCampaign)
             std::memcpy(stage.data(), rdram + campaignState + 0x2260u, sizeof(stage));
+        // Results scripts retain the preceding camera's stage tuple.
+        const unsigned sectionId = validCampaign ? readVpn3Word(rdram, campaignState + 0x2278u) : 0;
+        tc4SetResultsAudio(validCampaign && readVpn3Word(rdram, campaignState + 0x21f0u)==0x282470u &&
+            ((stage == std::array<uint32_t,3>{1,0,1} && sectionId==5) ||
+             (stage == std::array<uint32_t,3>{1,3,1} && (sectionId==14 || sectionId==15)) ||
+             (stage == std::array<uint32_t,3>{2,3,1} && (sectionId==23 || sectionId==24)) ||
+             (stage == std::array<uint32_t,3>{3,3,2} && (sectionId==36 || sectionId==37))));
         tc4_street_textures::setStreetScene(stage == std::array<uint32_t, 3>{1, 3, 1});
         if (rdram) {
             const auto current=tc4chapter(const_cast<unsigned char*>(rdram),unsigned(frame),chapterRequest.exchange(0));

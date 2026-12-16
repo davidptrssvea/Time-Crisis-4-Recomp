@@ -84,8 +84,8 @@ The camera and aiming math change together. Corner gauges move to the edges, pro
 **Try the same scene twice.** Pause at the airport, switch between SD and DX, and watch the lettering against the sky. Both cabinet presets preserve the selected rendering resolution.
 
 - **Original, 720p, 1080p and 4K** internal rendering presets, independent of the CRT effect.
-- **HD UI** with 45 interface sheets. The HUD artwork uses vector paths rendered at five times the original width and height, keeping the game's original layout and animation.
-- **HD UI, VSync, FXAA and 16× anisotropic filtering** enabled on fresh profiles. Change them in **Esc → Display**. Your preferences survive the next launch.
+- **Original arcade UI by default.** Enable **Esc → Display → HD UI** to upscale recognized HUD sheets locally from your own game files. Optional [local replacements](BUILD.md#art-and-ui) in `system256/hd-ui` take priority. No texture pack or portrait is bundled.
+- **VSync, FXAA and 16× anisotropic filtering** enabled on fresh profiles. Saved settings are preserved.
 
 ## Hear the guide up close
 

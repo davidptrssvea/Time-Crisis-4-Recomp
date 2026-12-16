@@ -21,13 +21,19 @@ struct CampaignInput {
         };
         // The script fingerprint only protects chapter changes. Operator settings
         // or a different script revision must not silence an active cabinet.
-        if (chapter<=0 && (read(0x21f0)!=0x282470 || read(0x2260)-1u>=3u ||
-                          read(0x2264)-1u>=3u || read(0x2268)-1u>=2u)) {
+        // The playable prologue is 1/0/1. It has no chapter menu entry.
+        const bool prologue=read(0x2260)==1 && read(0x2264)==0 && read(0x2268)==1;
+        if (chapter<=0 && (read(0x21f0)!=0x282470 || (!prologue &&
+            (read(0x2260)-1u>=3u || read(0x2264)-1u>=3u || read(0x2268)-1u>=2u)))) {
             previousState=0;
             return false;
         }
         const unsigned count=read(0x1e0);
-        const bool shot=previousState==state && count>previousCount && count-previousCount<=4;
+        // The accuracy counter includes all eleven projectiles from one
+        // shotgun event. Emit one pulse and still reject unrelated jumps.
+        const unsigned delta=count-previousCount;
+        const bool shot=previousState==state && count>previousCount &&
+                        (delta<=4 || (delta==11 && read(0x1d4)==2));
         previousState=state;
         previousCount=count;
         if(!next || chapter<=0)return shot;

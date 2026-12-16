@@ -1,10 +1,10 @@
 # Windows build from source
 
-This archive contains the native host, local and LAN transport, rendering and audio code, the PS2Recomp tool sources used for the Windows build, the setup and launcher code, and the project's HD artwork. The source is already integrated. No previous game project, working copy or external drive layout is needed.
+This archive contains the native host, local and LAN transport, rendering and audio code, the PS2Recomp tool sources used for the Windows build, the setup and launcher code and the local HUD scaler. The source is already integrated. No previous game project, working copy or external drive layout is needed.
 
 ## Git checkout or source archive
 
-For an offline build of v0.2.6, use [Time-Crisis-4-Source.zip](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.2.6/Time-Crisis-4-Source.zip) from the release assets. It contains all dependencies.
+For an offline build, use **Time-Crisis-4-Source.zip** from the matching release assets. It contains all dependencies.
 
 A Git checkout and GitHub's automatic source archives omit the large toolchain bundle. Copy only `dependencies/windows.zip` from the full source release into the same relative location before running `verify_source.py`. Keep that inner ZIP intact. Use the checksum in SOURCE-SHA256.txt to verify the bundle.
 
@@ -28,6 +28,8 @@ python -B installer\package.py
 python -B installer\verify_package.py
 ~~~
 
+Run `python -B verify_source.py --archive` to create the distributable source ZIP in `out` from the verified manifest. Keep private artwork outside this manifest.
+
 The native build creates out\tc4load-system256-r14.exe, out\tc4link.dll and out\ps2_recomp.exe. This step does not read a game image. The object cache is private to out. To retry an interrupted build with the same compiler and headers, use --resume. After changing any header or toolchain, run without --resume. Per-unit diagnostics and link response files are in out.
 
 The packaged setup is installer\Time-Crisis-4-Windows-Setup.exe. Only run it with your own supported arcade files. Setup translates your A49 card and builds a guest library on your own PC. The setup process removes its temporary compiler directory. Keep the resulting installation private.
@@ -43,11 +45,9 @@ The packaged setup is installer\Time-Crisis-4-Windows-Setup.exe. Only run it wit
 
 ## Art and UI
 
-The checked-in HD sheets are sufficient for normal builds. To change the vector shapes, edit system256/royale/tc4_ui_vectors.js. For this optional developer step, install Python Playwright and its Chromium browser, then run python build_tc4_ui.py. Keep the sheet IDs in tc4_ui_ids.inl consistent with the C++ renderer. The additional Solo portrait is a project-specific extension of the menu image, with its PNG and straight RGBA data under system256/arcade-safe-r12.
+The game starts with the original UI. When enabled in Display, HD UI scales recognized HUD sheets from the player's own runtime texture uploads in memory. Texture IDs, dimensions and sample checks in `system256/royale/tc4_ui_ids.inl` identify the sheets. The renderer preserves the original atlas coordinates. No separate image tools are needed.
 
-After intentionally changing the art, review the rendered output before refreshing installer/artwork.json with python refresh_artwork.py. Only the exact HUD IDs and Solo portrait are allowed. The installer uses a fixed manifest to reject missing or damaged graphics. Changed artwork will invalidate the original source checksums.
-
-The multi-size icon is included as installer/TC4.ico. To regenerate it, change into installer, compile Icon.cs with the .NET Framework C# compiler, then run Icon.exe. The host resource is named GLFW_ICON.
+Optional local overrides go in `system256/hd-ui/<hash>.rgba` beside the installed runtime, using eight lowercase hexadecimal digits and tightly packed RGBA8 at five times both dimensions. The optional Solo portrait uses `system256/hd-ui/solo.rgba` (1254 Ã— 1254 straight RGBA8). Older installations can retain `system256/arcade-safe-r12/solo.rgba`. Leave these files out of source, installer and update archives. Missing or invalid sizes fall back to local scaling or the original portrait.
 
 ## Language and display defaults
 

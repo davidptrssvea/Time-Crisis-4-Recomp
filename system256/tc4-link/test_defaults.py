@@ -28,16 +28,18 @@ def test_profiles(root):
                 assert (home / env["TC4_UPDATE_NOTICE"]).resolve() == base / ".tc4-update-probe"
             assert (env['VPN3_VSYNC'], env['VPN3_AA'], env['VPN3_AF']) == ('1', 'fxaa', '16')
             assert env['TC4_GAME_LANGUAGE'] == 'en'
+            assert env['VPN3_HD_UI'] == '0'
             assert env['VPN3_WINDOW_MODE'] == '0'
             play.save_choices(prefs, {'game_language': 'ja'})
             settings = home / play.SETTINGS
             saved = settings.read_bytes()
-            play.save_choices(settings, {'vsync': '0', 'af': '4', 'aa': '0'})
+            play.save_choices(settings, {'vsync': '0', 'af': '4', 'aa': '0', 'hd_ui': '1'})
             before = settings.read_bytes()
             _, env = launch()
             assert 'TC4_UPDATE_NOTICE' not in env
             assert env['TC4_GAME_LANGUAGE'] == 'ja'
             assert (env['VPN3_VSYNC'], env['VPN3_AA'], env['VPN3_AF']) == ('0', 'off', '4')
+            assert env['VPN3_HD_UI'] == '1'
             assert settings.read_bytes() == before
             settings.write_bytes(saved)
         for window_mode in ('0', '1', '2'):

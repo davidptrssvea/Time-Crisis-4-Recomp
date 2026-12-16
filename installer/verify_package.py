@@ -1,5 +1,5 @@
 """Read-only checks on the installer, its embedded archive and per-file manifest."""
-import hashlib, json, re
+import hashlib, re
 from pathlib import Path
 import zipfile
 
@@ -19,19 +19,9 @@ def verify():
         digest, name = row.split("  ", 1)
         expect(name not in entries, "Duplicate entry")
         entries[name] = digest
-    artwork=json.loads((HERE/'artwork.json').read_text())
-    expected_names={'hd-ui/'+name+'.rgba':int(w)*int(h)*100
-        for name,w,h in re.findall(r'0x([0-9a-f]{8})u,(\d+),(\d+),',
-            (HERE.parent/'system256/royale/tc4_ui_ids.inl').read_text())}
-    expect(len(expected_names)==45, "Unexpected HUD count")
-    expected_names['arcade-safe-r12/solo.rgba']=1254*1254*4
-    expect(set(artwork)==set(expected_names), "Incorrect graphics manifest")
-    approved={'app/system256/'+key for key in artwork}
-    expect(approved=={k for k in entries if k.lower().endswith('.rgba')}, "Incorrect packaged artwork")
-    for key,(size,digest) in artwork.items():
-        expect(expected_names[key]==size and entries['app/system256/'+key]==digest, key)
     for name in entries:
         s = name.lower()
+        expect(not s.endswith((".rgba","/solo.png","/tc4_ui_vectors.js")) and "/hd-ui/" not in s, name)
         expect(s.startswith(("app/", "build/")), name)
         expect(".." not in s and ":" not in s and "\\" not in s, name)
         expect(not s.endswith((".chd", ".elf", ".8g", ".7d", ".ps2", ".log", ".pdb", ".pyc",

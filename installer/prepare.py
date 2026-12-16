@@ -185,22 +185,11 @@ def materialize(card,game,bios,disk):
     progress(21,"Copying the verified disk image")
     shutil.copyfile(disk,APP/'disk.chd')
 
-def check_artwork():
-    entries=json.loads((BASE/'artwork.json').read_text())
-    if len(entries)!=46:
-        raise ValueError("Incomplete HD graphics manifest.")
-    for name,(size,digest) in entries.items():
-        path=APP/'system256'/name
-        if not path.is_file() or path.stat().st_size!=size or sha(path.read_bytes())!=digest:
-            raise ValueError("Damaged HD graphics. Please check the installer checksum.")
-
 def main():
     os.chdir(BASE)
     validated=validate(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv)>2 else None)
     if shutil.disk_usage(BASE).free < 4_000_000_000:
         raise ValueError("Free at least 4 GB on the destination drive and retry.")
-    progress(19,"Checking HD graphics")
-    check_artwork()
     materialize(*validated)
     progress(28,"Preparing your arcade dump")
     env=dict(os.environ,PATH=os.pathsep.join(map(str,[APP,Path(os.environ['SystemRoot'])/'System32',os.environ['SystemRoot']])))

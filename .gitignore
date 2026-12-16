@@ -26,6 +26,12 @@ __pycache__/
 .env
 sys256.zip
 vpn3-guest.dll
+
+# Optional player-provided graphics
+*.rgba
+/system256/hd-ui/
+/system256/arcade-safe-r12/solo.png
+/system256/royale/tc4_ui_vectors.js
 boot.bin
 mc0/
 mc1/

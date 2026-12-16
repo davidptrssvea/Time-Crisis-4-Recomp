@@ -92,6 +92,18 @@ static void testCabinetInput(){
     s[0x1d4/4]=5;assert(!update(1,true) && s[0x1d4/4]==5);
     ++s[0x1e0/4];
     assert(update(1,false) && !update(1,false));
+    s[0x21f0/4]=0x282470;s[0x2260/4]=1;s[0x2264/4]=0;s[0x2268/4]=0;
+    assert(!update(0,false));
+    s[0x2268/4]=1;s[0x1d4/4]=0;
+    assert(!update(0,false));
+    ++s[0x1e0/4];
+    assert(update(0,true) && s[0x1d4/4]==0 && !update(0,false));
+    s[0x1e0/4]+=11;
+    assert(!update(0,false));
+    s[0x1d4/4]=2;s[0x1e0/4]+=11;
+    assert(update(0,false) && !update(0,false));
+    s[0x1e0/4]=0;assert(!update(0,false));
+    s[0x2260/4]=2;++s[0x1e0/4];assert(!update(0,false));
     puts("PASS paired HID reports, optional bindings, shot events and slot guards");
 }
 

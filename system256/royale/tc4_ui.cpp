@@ -22,6 +22,8 @@ struct Sheet {
     uint32_t sample;
     ComPtr<ID3D11ShaderResourceView> view;
     bool reported=false;
+    // Keep at most one original per recognized hash for live HD toggles.
+    std::vector<unsigned char> original;
 };
 static Sheet sheets[]={
 #include "tc4_ui_ids.inl"
@@ -82,6 +84,48 @@ static void rememberLabel(const void* key,int w,int h,const unsigned char* pixel
     for(int y=0;y<h;y++)memcpy(t.data.data()+4*w*y,pixels+pitch*y,4*w);
     budget+=cost;
 }
+// Reconstruct from the player's current texture on the GS thread. No
+// decoded pixels are written to the installation or to the shader cache.
+static bool upscale(ID3D11Device* device,const std::vector<unsigned char>& data,
+                    int w,int h,bool sharpenAlpha,ComPtr<ID3D11ShaderResourceView>& view){
+    const int W=5*w,H=5*h;
+    // Interpolate at pixel centres so that the original atlas UVs stay
+    // valid. Clamp the cubic to its inner pair to avoid ringing in the
+    // transparent gap between neighbouring letters.
+    auto sample=[](float a,float b,float c,float d,float u){
+        float v=b+.5f*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)));
+        return std::clamp(v,std::min(b,c),std::max(b,c));
+    };
+    std::vector<float> rows(W*h*4);
+    for(int y=0;y<h;y++)for(int x=0;x<W;x++){
+        int i=(x+3)/5-1;
+        float u=((x+3)%5)*.2f;
+        for(int k=0;k<4;k++){
+            auto a=[&](int j){return float(data[4*(y*w+std::clamp(i+j,0,w-1))+k]);};
+            rows[4*(y*W+x)+k]=sample(a(-1),a(0),a(1),a(2),u);
+        }
+    }
+    std::vector<unsigned char> out(W*H*4);
+    for(int y=0;y<H;y++){
+        int i=(y+3)/5-1;
+        float u=((y+3)%5)*.2f;
+        for(int x=0;x<4*W;x++){
+            auto a=[&](int j){return rows[4*W*std::clamp(i+j,0,h-1)+x];};
+            float v=sample(a(-1),a(0),a(1),a(2),u);
+            if((x&3)==3 && sharpenAlpha && w==512 && h==32)
+                v=std::clamp(64.f+(v-64.f)*1.32f,0.f,128.f);
+            out[4*W*y+x]=static_cast<unsigned char>(v+.5f);
+        }
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width=W;desc.Height=H;desc.ArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
+    desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.Usage=D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA init{out.data(),UINT(W*4),0};
+    ComPtr<ID3D11Texture2D> texture;
+    return SUCCEEDED(device->CreateTexture2D(&desc,&init,&texture)) &&
+        SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,view.ReleaseAndGetAddressOf()));
+}
 static ID3D11ShaderResourceView* drawLabel(const void* key,ID3D11Device* device){
     auto it=labels.find(key);if(it==labels.end())return nullptr;
     auto& t=it->second;
@@ -96,42 +140,7 @@ static ID3D11ShaderResourceView* drawLabel(const void* key,ID3D11Device* device)
         ++cacheHits;
         return t.view.Get();
     }
-    // Interpolate at pixel centres so that the original atlas UVs stay
-    // valid. Clamp the cubic to its inner pair to avoid ringing in the
-    // transparent gap between neighbouring letters.
-    auto sample=[](float a,float b,float c,float d,float u){
-        float v=b+.5f*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)));
-        return std::clamp(v,std::min(b,c),std::max(b,c));
-    };
-    std::vector<float> rows(W*h*4);
-    for(int y=0;y<h;y++)for(int x=0;x<W;x++){
-        int i=(x+3)/5-1;
-        float u=((x+3)%5)*.2f;
-        for(int k=0;k<4;k++){
-            auto a=[&](int j){return float(t.data[4*(y*w+std::clamp(i+j,0,w-1))+k]);};
-            rows[4*(y*W+x)+k]=sample(a(-1),a(0),a(1),a(2),u);
-        }
-    }
-    std::vector<unsigned char> out(W*H*4);
-    for(int y=0;y<H;y++){
-        int i=(y+3)/5-1;
-        float u=((y+3)%5)*.2f;
-        for(int x=0;x<4*W;x++){
-            auto a=[&](int j){return rows[4*W*std::clamp(i+j,0,h-1)+x];};
-            float v=sample(a(-1),a(0),a(1),a(2),u);
-            if((x&3)==3 && w==512 && h==32)
-                v=std::clamp(64.f+(v-64.f)*1.32f,0.f,128.f);
-            out[4*W*y+x]=static_cast<unsigned char>(v+.5f);
-        }
-    }
-    D3D11_TEXTURE2D_DESC desc{};
-    desc.Width=W;desc.Height=H;desc.ArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
-    desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.Usage=D3D11_USAGE_IMMUTABLE;
-    desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA init{out.data(),UINT(W*4),0};
-    ComPtr<ID3D11Texture2D> texture;
-    if(SUCCEEDED(device->CreateTexture2D(&desc,&init,&texture)) &&
-        SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,&t.view))){
+    if(upscale(device,t.data,w,h,true,t.view)){
         constexpr size_t cacheLimit=32u*1024*1024;
         const size_t cost=t.data.size()*26;
         while(!recent.empty() && (recentBytes+cost>cacheLimit || recent.size()>=64)){
@@ -163,6 +172,11 @@ void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const
             for(int j=0;j<w*4;++j) hash=(hash^pixels[row*pitch+j])*16777619u;
         for(auto& candidate:sheets) {
             if(hash==candidate.hash && w==candidate.width && h==candidate.height) {
+                if(!candidate.view && !candidate.reported && candidate.original.empty()){
+                    candidate.original.resize(size_t(w)*h*4);
+                    for(int row=0;row<h;++row)
+                        memcpy(candidate.original.data()+row*w*4,pixels+row*pitch,4*w);
+                }
                 bindings[key]=&candidate;
                 return;
             }
@@ -201,7 +215,10 @@ void prepare(ID3D11Device* device) {
     unsigned count=0;
     for(auto& sheet:sheets) {
         try {
-            if(load(sheet,device)) ++count;
+            if(load(sheet,device)){
+                ++count;
+                sheet.original.clear();
+            }
         } catch(const std::exception&) {
             sheet.view.Reset();
         }
@@ -215,7 +232,14 @@ ID3D11ShaderResourceView* lookup(const void* key,ID3D11Device* device,bool fixed
     auto& sheet=*it->second;
     if(!sheet.reported) {
         sheet.reported=true;
-        fprintf(stderr,"[TC4 UI] %08x %dx%d %s\n",sheet.hash,sheet.width*5,sheet.height*5,sheet.view?"HD":"original fallback");
+        const bool local=sheet.view.Get()!=nullptr;
+        if(!local && !sheet.original.empty()){
+            try { upscale(device,sheet.original,sheet.width,sheet.height,false,sheet.view); }
+            catch(const std::exception&) { sheet.view.Reset(); }
+            sheet.original.clear();
+        }
+        fprintf(stderr,"[TC4 UI] %08x %dx%d %s\n",sheet.hash,sheet.width*5,sheet.height*5,
+            local?"local override":sheet.view?"generated locally":"original fallback");
     }
     return sheet.view.Get();
 }
@@ -225,6 +249,6 @@ void release(){
     recent.clear();recentBytes=0;
     if(cacheBuilds)fprintf(stderr,"[TC4 label cache] builds=%u reused=%u\n",cacheBuilds,cacheHits);
     cacheHits=cacheBuilds=0;
-    for(auto& s:sheets){s.view.Reset();s.reported=false;}
+    for(auto& s:sheets){s.view.Reset();s.reported=false;s.original.clear();}
 }
 }

@@ -1846,6 +1846,7 @@ void GSDevice11::PresentRect(GSTexture* sTex, const GSVector4& sRect, GSTexture*
 	}
 #endif
 	tc4ui::prepare(m_dev.get());
+	tc4solo::prepareIfEnabled(m_dev.get());
     const int tc4Profile = vpn3::arcadeCrtSetting().load(std::memory_order_relaxed);
     if (shader == PresentShader::COPY && tc4Profile >= 4 && tc4Profile <= 6)
     {
@@ -3279,7 +3280,7 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
          std::vector<GSVertex> local;
          const int scale=std::max(1,(int)std::lround((config.rt?config.rt:config.ds)->GetSize().x*config.cb_vs.vertex_scale.x*8.0));
          tc4wide::menuDraw(draw,local,key,scale);
-         tc4solo::binding=key==0x5e8f0cbau && tc4solo::portrait.Get() && !config.pal && config.tex->GetWidth()==512;
+         tc4solo::binding=key==0x5e8f0cbau && tc4wide::hasSolo.load() && tc4solo::portrait.Get() && !config.pal && config.tex->GetWidth()==512;
          ScopedGuard soloReset([](){tc4solo::binding=false;});
          tc4wide::replaying=true;
          RenderHW(draw);

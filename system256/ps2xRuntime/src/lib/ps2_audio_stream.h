@@ -25,7 +25,7 @@ public:
     // beyond `maxLatencyFrames` queued, the oldest frames are skipped to keep audio in sync. With a
     // target latency, playback adapts to hold the queue near that level.
     // Returns the frames produced.
-    size_t pop(int16_t *out, size_t frames);
+    size_t pop(int16_t *out, size_t frames, bool tally = false);
     void discard();
 
     [[nodiscard]] size_t available() const noexcept;
@@ -54,6 +54,7 @@ uint64_t spu2AudioUnderruns();
 uint64_t spu2AudioLatencyDroppedFrames();
 void spu2AudioSetMasterVolume(int percent);
 void spu2AudioSetPaused(bool paused);
+void tc4SetResultsAudio(bool active);
 
 // Plays SPU2 output through the host audio device.
 class Spu2AudioOutput

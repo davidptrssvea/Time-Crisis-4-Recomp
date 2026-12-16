@@ -264,8 +264,9 @@ bool skip(GSHWDrawConfig& c,std::vector<GSVertex>& local,Submit submit){
     replaying=false;
     local.clear();
  }
- if(scoreBars(c,scale)) return true;
- if((c.ps.fst && c.tex && !c.pal && clip.z<=width && (size.y<=256) && size.x<=512)){
+ // The score flash is an untextured layer beneath the score sprites.
+ // Give both halves the same left anchor as the digits on every field.
+ if(scoreBars(c,scale) || (c.ps.fst && c.tex && !c.pal && clip.z<=width && (size.y<=256) && size.x<=512)){
   grouping=false;wait.clear();
   // This four-quadrant HUD mask fills the source canvas too. Keep its
   // ring at the original aspect. Extend only the opaque black edge strips

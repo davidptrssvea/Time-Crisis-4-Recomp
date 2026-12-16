@@ -1,6 +1,6 @@
 """Developer-only build, using an allowlist. Never collect the prototype directory."""
 from pathlib import Path
-import os, subprocess as sp, zipfile, hashlib, sys, json, shutil
+import os, subprocess as sp, zipfile, hashlib, sys, shutil
 here=Path(__file__).resolve().parent
 root=here.parent
 st=root/'system256'
@@ -10,7 +10,6 @@ csc=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe
 os.chdir(here)
 base=[str(csc),'/nologo','/target:winexe','/platform:x64','/optimize+','/win32icon:TC4.ico']
 exe='Time-Crisis-4-Windows-Setup.exe'
-artwork=json.loads((here/'artwork.json').read_text())
 def build():
     sp.run(base+['/out:Play Time Crisis 4.exe','Play.cs'],check=True)
     import re
@@ -21,9 +20,8 @@ def build():
     with zipfile.ZipFile('beta.zip','w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
         def add(src,key,blob=None):
             key=str(key).replace('\\','/')
-            if key.lower().endswith('.rgba'):
-                if not key.startswith('app/system256/') or key[14:] not in artwork:
-                    raise ValueError('Unlisted artwork '+key)
+            if key.lower().endswith(('.rgba','/solo.png','/tc4_ui_vectors.js')) or '/hd-ui/' in key.lower():
+                raise ValueError('Local artwork is not distributable: '+key)
             assert not key.lower().endswith(('.ps2','.elf','.chd','.8g','.7d','.ini.bak','.pyc','.log','.pdb','vpn3-guest.dll'))
             assert key not in records and ':' not in key and '..' not in key
             if blob is None: blob=src.read_bytes()
@@ -44,11 +42,6 @@ def build():
             for name in tools.namelist():
                 add(None,name,tools.read(name))
         tree(here/'notices-review','app/licenses')
-        for name,(size,digest) in artwork.items():
-            data=(st/name).read_bytes()
-            if len(data)!=size or hashlib.sha256(data).hexdigest()!=digest:
-                raise ValueError('Artwork does not match manifest: '+name)
-            add(st/name,'app/system256/'+name,data)
         for ext in ['bin','idx']:
             name='d3d_shaders_sm50.'+ext
             add(st/'shader-seed-r14'/name,'app/system256/shader-seed-r14/'+name)
@@ -59,7 +52,7 @@ def build():
             source=p.read_text(encoding='utf-8')
             compile(source,p.name,'exec')
             add(p,'app/system256/tc4-link/'+p.name,source.encode('utf-8'))
-        for name in ['prepare.py','artwork.json','make_guest.py','files.json','translate.toml','tc4_native_file_routes.py','build_guest_audio_rpc.py','boot-seeds.txt']:
+        for name in ['prepare.py','make_guest.py','files.json','translate.toml','tc4_native_file_routes.py','build_guest_audio_rpc.py','boot-seeds.txt']:
             add(here/name,'build/'+name)
         tree(st/'guest-include','build/system256/guest-include')
         add(runtime/'ps2_recomp.exe','build/tools/ps2_recomp.exe')

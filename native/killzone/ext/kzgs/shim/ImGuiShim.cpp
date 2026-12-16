@@ -351,6 +351,8 @@ namespace
 		ImGui::Checkbox("VSync", &settings.vsync);
 		ImGui::SameLine(width + ImGui::GetStyle().WindowPadding.x);
 		ImGui::Checkbox("HD UI", &settings.hdUI);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Upscale HUD graphics locally. Optional files in system256/hd-ui take priority.");
 	}
 
 	void DrawSightSettings(KzgsPauseSettings& settings, int seat)

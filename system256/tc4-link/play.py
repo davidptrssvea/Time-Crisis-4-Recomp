@@ -66,7 +66,7 @@ def profile(side, local, session_name, controls, *, home=None):
                 values = [line for line in values if not line.startswith(("master=", "sight=", "keys_", "coin=", "start=", "shoot=", "reload="))]
                 values += ["master=100", "sight=red-square"]
         existing = {line.partition("=")[0].strip() for line in values}
-        for key, default in (("arcade_safe", 1), ("hd_ui", 1), ("vsync", 1), ("aa", 1), ("af", 16)):
+        for key, default in (("arcade_safe", 1), ("hd_ui", 0), ("vsync", 1), ("aa", 1), ("af", 16)):
             if key not in existing:
                 values.append(f"{key}={default}")
         settings.write_text("\n".join(values) + "\n", encoding="utf-8")

@@ -1,5 +1,6 @@
 #pragma once
 #include "tc4_wide.h"
+#include "tc4_ui.h"
 #include <filesystem>
 #include <wrl/client.h>
 namespace tc4solo {
@@ -13,7 +14,9 @@ static bool prepare(ID3D11Device* device) {
     wchar_t file[MAX_PATH];
     const auto len=GetModuleFileNameW(nullptr,file,MAX_PATH);
     if(!len || len>=MAX_PATH)return false;
-    auto path=std::filesystem::path(file).parent_path()/"system256"/"arcade-safe-r12"/"solo.rgba";
+    auto base=std::filesystem::path(file).parent_path()/"system256";
+    auto path=base/"hd-ui"/"solo.rgba";
+    if(!std::filesystem::exists(path))path=base/"arcade-safe-r12"/"solo.rgba";
     std::ifstream input(path,std::ios::binary|std::ios::ate);
     constexpr int side=1254, k=4, atlas=512*k, w=200*k, h=296*k;
     if(!input || input.tellg()!=std::streamoff(side*side*4))return false;
@@ -44,12 +47,19 @@ static bool prepare(ID3D11Device* device) {
     return SUCCEEDED(device->CreateTexture2D(&t,&init,&texture)) &&
         SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,portrait.ReleaseAndGetAddressOf()));
 }
+static bool attempted=false;
+static void prepareIfEnabled(ID3D11Device* device) {
+    const bool enabled=tc4ui::enabled.load(std::memory_order_relaxed);
+    if(enabled && !attempted){
+        attempted=true;
+        try { prepare(device); } catch(const std::exception&) { portrait.Reset(); }
+    }
+    tc4wide::hasSolo.store(enabled && portrait.Get()!=nullptr);
+}
 static void open(ID3D11Device* device) {
     portrait.Reset();
-    try { if(!prepare(device)) portrait.Reset(); }
-    catch(const std::exception&) { portrait.Reset(); }
-    tc4wide::hasSolo.store(portrait.Get()!=nullptr);
-    std::fprintf(stderr,"[TC4 Solo] %s\n",portrait.Get()?"wide portrait ready":"original fallback");
+    attempted=false;
+    prepareIfEnabled(device);
 }
 static void close() {
     tc4wide::hasSolo.store(false);

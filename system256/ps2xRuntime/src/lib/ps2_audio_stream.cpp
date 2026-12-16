@@ -49,7 +49,7 @@ size_t Spu2FrameRing::push(const int16_t *samples, size_t frames)
     return count;
 }
 
-size_t Spu2FrameRing::pop(int16_t *out, size_t frames)
+size_t Spu2FrameRing::pop(int16_t *out, size_t frames, bool tally)
 {
     size_t read = m_readIndex.load(std::memory_order_relaxed);
     const size_t write = m_writeIndex.load(std::memory_order_acquire);
@@ -62,6 +62,20 @@ size_t Spu2FrameRing::pop(int16_t *out, size_t frames)
     }
     m_starving = false;
 
+    // A synchronous IOP transfer before the results can enqueue almost a
+    // second of the outgoing scene in a few callbacks. Only the consumer
+    // moves the read cursor. Keep the latest 100 ms and crossfade 5 ms
+    // of the old tail into it. Other scene loads retain the full reserve.
+    const size_t oldRead = read;
+    size_t blend = 0;
+    constexpr size_t target = Tc4Tempo::target;
+    if (tally && frames && queued > 8640 && target >= frames && !m_targetLatency)
+    {
+        blend = std::min<size_t>(240, frames);
+        m_latencyDroppedFrames.fetch_add(queued - target, std::memory_order_relaxed);
+        read = (read + queued - target) % m_capacity;
+        queued = target;
+    }
     if (queued > m_maxLatency)
     {
         m_latencyDroppedFrames.fetch_add(queued - m_maxLatency, std::memory_order_relaxed);
@@ -93,6 +107,17 @@ size_t Spu2FrameRing::pop(int16_t *out, size_t frames)
         std::memcpy(out, m_samples.data() + read * 2u, first * 2u * sizeof(int16_t));
         if (produced > first)
             std::memcpy(out + first * 2u, m_samples.data(), (produced - first) * 2u * sizeof(int16_t));
+        for (size_t i = 0; i < blend; ++i)
+        {
+            const int weight = static_cast<int>(blend - i - 1);
+            const size_t src = (oldRead + i) % m_capacity;
+            for (size_t ch = 0; ch < 2; ++ch)
+            {
+                auto &sample = out[i * 2 + ch];
+                sample = static_cast<int16_t>(sample + (m_samples[src * 2 + ch] - sample) *
+                                              weight / static_cast<int>(blend));
+            }
+        }
         phase = static_cast<double>(produced);
     }
     else
@@ -153,6 +178,7 @@ namespace
     std::atomic<Spu2FrameRing *> g_activeRing{nullptr};
     std::atomic<uint64_t> g_deviceFrames{0};
     std::atomic<bool> g_spu2Paused{false};
+    std::atomic<bool> g_tc4Results{false};
     std::atomic<unsigned> g_pauseGeneration{0};
 
     std::atomic<int> &masterVolume()
@@ -173,7 +199,7 @@ namespace
             std::memset(buffer, 0, static_cast<size_t>(frames) * 2u * sizeof(int16_t));
             return;
         }
-        ring->pop(static_cast<int16_t *>(buffer), frames);
+        ring->pop(static_cast<int16_t *>(buffer), frames, g_tc4Results.load(std::memory_order_relaxed));
         g_deviceFrames.fetch_add(frames, std::memory_order_relaxed);
     }
 #endif
@@ -182,6 +208,11 @@ namespace
 void spu2AudioSetMasterVolume(int percent)
 {
     masterVolume().store(percent, std::memory_order_relaxed);
+}
+
+void tc4SetResultsAudio(bool active)
+{
+    g_tc4Results.store(active, std::memory_order_relaxed);
 }
 
 void spu2AudioSetPaused(bool paused)
