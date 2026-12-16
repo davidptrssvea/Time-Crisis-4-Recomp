@@ -126,7 +126,12 @@ class Launcher:
             btn = button(row, name, lambda m=mode: self.select(m))
             btn.grid(row=0, column=i, sticky="ew", padx=(0, 4))
             self.buttons[mode] = btn
-        label("Start chapter", 10, "#9fb6d3").pack(fill="x")
+        chapter_label = label("Start chapter", 10, "#9fb6d3")
+        chapter_label.pack(fill="x")
+        self.solo_right = tk.BooleanVar(value=self.preferences.get("solo_side") == "2")
+        self.side_toggle = tk.Checkbutton(chapter_label, text="Play as P2", variable=self.solo_right,
+            bg="#101928", fg="#dfefff", selectcolor="#126596", activebackground="#25344c",
+            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
         self.chapter = ttk.Combobox(area, state="readonly", font=("Segoe UI", 11), values=chapters.LABELS)
         self.chapter.current(0)
         self.chapter.pack(fill="x", pady=(4, 9))
@@ -216,6 +221,10 @@ class Launcher:
             self.last_host = self.ip.get()
         if self.last_mode == "join":
             self.last_other, self.remote_code = self.ip.get(), self.code.get()
+        if m == "solo":
+            self.side_toggle.place(relx=1, rely=.5, anchor="e")
+        else:
+            self.side_toggle.place_forget()
         self.mode.set(m)
         self.last_mode = m
         for key, b in self.buttons.items():
@@ -555,6 +564,8 @@ class Launcher:
                     detail="You can change this anytime in the second window under Esc > Audio > Master volume.", parent=self.root))
             window = self.window_modes[self.window_mode.current()]
             choices = {mode: str(self.pad.current()), "game_language": tuple(play.LANGUAGES)[self.language.current()]}
+            if mode == "solo":
+                choices["solo_side"] = "2" if self.solo_right.get() else "1"
             if mode == "local":
                 choices["split_screen"] = window if window in ("fit", "fill") else "off"
             play.save_choices(PREFS, choices)

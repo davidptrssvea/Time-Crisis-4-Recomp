@@ -82,6 +82,8 @@ def profile(side, local, session_name, controls, *, home=None):
     # The pause menu rewrites cabinet settings. Keep the language with the
     # launcher preferences so both local players always use the same choice.
     options = read_settings(base / "link-controls.ini")
+    if not session_name and options.get("solo_side") == "2":
+        env["TC4_SOLO_P2"] = "1"
     prefs = arcade_choices(options)
     env.update({"TC4_" + key.upper(): value for key, value in prefs.items()})
     env.update(
@@ -448,6 +450,7 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
             relay = Relay(sock, keys, mm, sides[0])
             relay.start()
         if operator and solo:
+            jobs[0][1].pop("TC4_SOLO_P2", None)
             jobs[0][1]["TC4_OPERATOR_TEST"] = "1"
             chapter = 0
             status("Test Menu   •   Up / Down to select, Enter to confirm. Esc to quit.")

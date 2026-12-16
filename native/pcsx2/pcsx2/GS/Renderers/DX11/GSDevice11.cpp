@@ -3268,7 +3268,7 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
      config.colclip_update_area=copy.colclip_update_area;
      return;
  }
- static const bool mirroredMenu=std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2';
+ static const bool mirroredMenu=std::getenv("TC4_SOLO_P2") || (std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2');
  if(!mirroredMenu && !tc4wide::replaying && tc4wide::requested.load() && !tc4wide::active.load() && config.tex && config.ps.fst){
      const auto it=safeKeys.find(config.tex);
      const unsigned key=it==safeKeys.end()?0u:it->second;

@@ -33,6 +33,8 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 | Shared keyboard | P1 uses WASD, left Ctrl, left Shift, 5 and Enter. P2 uses the arrow keys, right Ctrl, right Shift, 6 and 2. |
 | One mouse | P1 takes the mouse. P2 can use a controller or the keyboard. |
 
+**Solo as P2** — Select **Solo → Play as P2** for the right cabinet perspective. Your usual Solo controls and settings stay active. The launcher remembers the side for direct startup.
+
 **Solo keyboard** — Choose **Solo → Controls → Keyboard (P1)** in the launcher. Solo uses the same P1 keyboard bindings as local co-op. Remap them in **Esc → Controls → Player 1 → Bindings → Keyboard**. Start Solo once to save your choice for direct startup.
 
 **Shared keyboard** — Select this under **Local co-op → Controls**. Open **Esc → Controls**, choose the player, then select **Keyboard** under **Bindings**. You can remap all four aiming directions, shoot, pedal, coin, start and next weapon. Choose different keys for each player. Both maps can be configured from Solo and checked under **Input Test → Shared keyboard**.
