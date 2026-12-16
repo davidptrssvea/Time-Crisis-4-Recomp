@@ -33,6 +33,8 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 | Shared keyboard | P1 uses WASD, left Ctrl, left Shift, 5 and Enter. P2 uses the arrow keys, right Ctrl, right Shift, 6 and 2. |
 | One mouse | P1 takes the mouse. P2 can use a controller or the keyboard. |
 
+**Solo keyboard** — Choose **Solo → Controls → Keyboard (P1)** in the launcher. Solo uses the same P1 keyboard bindings as local co-op. Remap them in **Esc → Controls → Player 1 → Bindings → Keyboard**. Start Solo once to save your choice for direct startup.
+
 **Shared keyboard** — Select this under **Local co-op → Controls**. Open **Esc → Controls**, choose the player, then select **Keyboard** under **Bindings**. You can remap all four aiming directions, shoot, pedal, coin, start and next weapon. Choose different keys for each player. Both maps can be configured from Solo and checked under **Input Test → Shared keyboard**.
 
 **Playing with light guns?** Choose **Light gun (Raw Input)** in Solo or **Two light guns (Raw Input)** for local co-op. During Raw Input play the Windows pointer stays inside the focused game window, so a mouse-button pedal is less likely to click the desktop when you aim past the edge. Pause or switch windows to release the pointer. To hide the aiming overlay, choose **Esc → Controls → Player 1 or Player 2 → Crosshair → Off**.
@@ -117,6 +119,7 @@ Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder
 | Default controls | Coin | Start | Aim | Shoot | Pedal |
 | --- | --- | --- | --- | --- | --- |
 | P1 mouse | 5 | Enter | Mouse | Left click | Right click |
+| P1 keyboard in Solo or local co-op | 5 | Enter | WASD | Left Ctrl | Left Shift |
 | P2 keyboard in local co-op | 6 | 2 | Arrow keys | Right Ctrl | Right Shift |
 | Gamepad | View | Start | Stick or gyro | RT / A | LT / B |
 

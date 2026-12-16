@@ -74,6 +74,18 @@ def test_profiles(root):
         play.save_choices(first, {"keys_shoot": "74", "keys_aim_left": "65"})
         _, env = play.profile(1, True, "test", "K")
         assert env["VPN3_KEYS_SHOOT"] == "74" and env["VPN3_KEYS_AIM_LEFT"] == "65"
+        # Solo and co-op read the same keyboard map without linking Solo to another player.
+        import launcher
+        assert [code for _, code in launcher.SOLO_CONTROLS] == ["a", "1", "r", "d", "K"]
+        home = base / "local-play"
+        play.save_choices(home / play.SETTINGS, {"keys_shoot": "74", "keys_aim_left": "65", "shoot": "-1"})
+        for _, code in launcher.SOLO_CONTROLS:
+            _, solo = play.profile(1, False, "", code, home=home)
+            assert solo.get("TC4_LINK_INPUT", "a") == code
+            assert not {"TC4_LINK_LOCAL", "TC4_LINK_SIDE", "TC4_LINK_ID", "TC4_SPLIT_SCREEN"} & solo.keys()
+            assert solo["TC4_LOCAL_BINDINGS"] == env["TC4_LOCAL_BINDINGS"]
+            assert solo["VPN3_KEYS_SHOOT"] == "74" and solo["VPN3_BIND_SHOOT"] == "-1"
+        print("PASS: Solo keyboard and saved mouse bindings, shared P1 profile, no Link session")
         image = base / "Cabinet = \u00c5.JPG"
         image.touch()
         play.save_choices(prefs, {"bezel_image": str(image)})

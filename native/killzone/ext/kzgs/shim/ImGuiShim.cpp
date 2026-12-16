@@ -399,7 +399,8 @@ namespace
             if(ImGui::Combo("Bindings", &bank, "Keyboard\0Mouse / Raw Input\0"))
                 (menu.editSecond ? menu.p2Keyboard : menu.p1Keyboard)=bank==0;
             if(!std::getenv("TC4_LINK_ID"))
-                ImGui::TextDisabled("Saved for local co-op.");
+                ImGui::TextDisabled(!menu.editSecond && menu.keyboardMap()
+                    ? "Shared by Solo (Keyboard) and local co-op." : "Saved for local co-op.");
         } else if(!current || std::getenv("TC4_LINK_INPUT")) {
             ImGui::TextDisabled(menu.keyboardMap() ? "Keyboard" : "Mouse / Raw Input + keyboard");
         }

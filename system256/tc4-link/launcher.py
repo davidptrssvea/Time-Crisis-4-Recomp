@@ -20,6 +20,16 @@ ASPECT = (None, "1", "0")
 RES = (None, "original", "720p", "1080p", "4k")
 
 
+# Positions are stored in link-controls.ini. Append new modes to preserve old profiles.
+SOLO_CONTROLS = (
+    ("Use saved solo controls", "a"),
+    ("Gamepad (stick / gyro)", "1"),
+    ("Light gun (Raw Input)", "r"),
+    ("Mouse (Raw Input)", "d"),
+    ("Keyboard (P1)", "K"),
+)
+
+
 def host_ips():
     found = []
     try:
@@ -216,7 +226,7 @@ class Launcher:
         self.chapter.current(0)
         if m=="solo":
             self.network.pack_forget()
-            self.pad["values"] = ("Use saved solo controls", "Gamepad (stick / gyro)", "Light gun (Raw Input)", "Mouse (Raw Input)")
+            self.pad["values"] = tuple(name for name, _ in SOLO_CONTROLS)
         elif local:
             self.network.pack_forget()
             self.pad["values"] = (
@@ -236,7 +246,7 @@ class Launcher:
             self.token.configure(state="readonly" if host else "normal")
             self.copy.grid() if host else self.copy.grid_remove()
         choice = self.preferences.get(m)
-        self.pad.current(int(choice) if choice in ("1", "2", "3") or (m == "local" and choice in ("4", "5")) else 0)
+        self.pad.current(next((i for i in range(len(self.pad["values"])) if str(i) == choice), 0))
         self.aspect.current(0)
         self.res.current(0)
         self.instructions()
@@ -333,6 +343,15 @@ class Launcher:
             gamepad = "Gamepad    Aim with either stick. RT/A to shoot, LT/B for pedal."
             keys = "P2    Arrow keys, right Ctrl and right Shift."
         if self.mode.get()=="solo":
+            if SOLO_CONTROLS[self.pad.current()][1] == "K":
+                start = "Free Play. Press the pedal to start." if free else "5 for coin, Enter to start."
+                lines = [start + " Select Solo Play.",
+                         "WASD to aim, left Ctrl to shoot, left Shift for the pedal."]
+                if not self.compact:
+                    lines.extend(["", "Remap keys under Esc > Controls > Player 1 > Bindings > Keyboard.",
+                                  "Check your keys under Esc > Input Test > Shared keyboard."])
+                self.how.configure(height=2 if self.compact else 6, text="\n".join(lines))
+                return
             start = "Free Play is on. Press the pedal alone to start." if free else "Press 5 to insert a coin and Enter to start."
             extra = "Esc for Input Test." if self.compact else "\nPress Esc and choose Input Test to check your controls before playing."
             self.how.configure(height=2 if self.compact else 6, text=f"{start} Select Solo Play in the game.\n{extra}")
@@ -556,7 +575,7 @@ class Launcher:
                   self.bezel_choose, self.bezel_clear]:
             w.configure(state="disabled")
         if mode == "solo":
-            controls = (("a",), ("1",), ("r",), ("d",))[self.pad.current()]
+            controls = (SOLO_CONTROLS[self.pad.current()][1],)
         elif mode == "local":
             controls = (("m", "k"), ("1", "2"), ("r", "r"), ("d", "d"), ("s", "s"), ("K", "K"))[self.pad.current()]
             self.layout.configure(state="normal")
