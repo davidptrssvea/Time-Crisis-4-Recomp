@@ -100,6 +100,17 @@ def test_profiles(root):
                 assert "TC4_SPLIT_SCREEN" not in env and "TC4_BEZEL" not in env
             _, env = play.profile(1, False, "", "", home=base/"local-play")
             assert "TC4_SPLIT_SCREEN" not in env and "TC4_BEZEL" not in env
+        play.save_choices(prefs, {"split_screen":"fill","full_raster":"1","s_axes_1":"1","s_axes_2":"4"})
+        for side, flags in ((1,"1"), (2,"4")):
+            home, env = play.profile(side, True, "test", "s")
+            assert env["TC4_GUN_AXES"] == flags and env["TC4_FULL_RASTER"] == "1"
+            play.apply_display(home, env, {"border":"50"})
+            assert env["VPN3_SINDEN_BORDER"] == "50"
+            _, env = play.profile(side, True, "test", "r")
+            assert env["TC4_GUN_AXES"] == "0" and env["VPN3_SINDEN_BORDER"] == "50"
+            _, env = play.profile(side, False, "test", "r")
+            assert "TC4_GUN_AXES" not in env and "TC4_FULL_RASTER" not in env
+        print("PASS: independent axes, thin border, local raster preference")
         image.unlink()
         for value in (str(image), str(prefs), "relative.png", ""):
             play.save_choices(prefs, {"split_screen": "fit", "bezel_image": value})

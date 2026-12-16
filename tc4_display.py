@@ -43,7 +43,7 @@ def pause_environment(path):
     numeric = {
         "master": range(401), "music": range(101), "voice": range(101),
         "effects": range(101), "crt": range(len(crt)), "aa": (0, 1),
-        "af": (0, 2, 4, 8, 16), "border": (0, 100, 150),
+        "af": (0, 2, 4, 8, 16), "border": (0, 50, 100, 150),
         "window_mode": (0, 1, 2), "show_fps": (0, 1), "vsync": (0, 1), "player_mode": range(5),
         "mouse_aim_offset_x": range(-64, 65), "mouse_aim_offset_y": range(-64, 65),
         "sight_size": range(50, 251), "p2_sight_size": range(50, 251),

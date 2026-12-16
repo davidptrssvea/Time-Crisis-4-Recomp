@@ -132,6 +132,42 @@ struct Receiver {
     struct Identity { GUID container; HANDLE primary; };
     std::unordered_map<HANDLE,Identity> identities;
     bool sinden=false;
+    // Keep only local fingerprints. Device handles change on every reconnect.
+    uint64_t saved[2]{};
+    const char* profile=nullptr;
+    static uint64_t fingerprint(const void* ptr,size_t count){
+        auto bytes=static_cast<const unsigned char*>(ptr);
+        uint64_t h=14695981039346656037ull;
+        for(size_t n=0;n<count;++n)h=(h^bytes[n])*1099511628211ull;
+        return h;
+    }
+    uint64_t key(HANDLE device){
+        if(auto it=identities.find(device);it!=identities.end() && it->second.container!=GUID{})
+            return fingerprint(&it->second.container,sizeof(GUID));
+        WCHAR path[1024]{};
+        UINT chars=1024;
+        if(GetRawInputDeviceInfoW(device,RIDI_DEVICENAME,path,&chars)==UINT(-1) || !path[0])return 0;
+        return fingerprint(path,wcslen(path)*sizeof(WCHAR));
+    }
+    void loadPair(const char* file){
+        profile=file;
+        saved[0]=saved[1]=0;
+        if(!profile)return;
+        if(auto f=std::fopen(profile,"rb")){
+            if(std::fread(saved,sizeof(saved),1,f)!=1 || !saved[0] || !saved[1] ||
+               saved[0]==saved[1] || std::fgetc(f)!=EOF)saved[0]=saved[1]=0;
+            std::fclose(f);
+        }
+    }
+    void remember(){
+        if(!profile || saved[0] || !devices[0] || !devices[1])return;
+        uint64_t ids[]={key(devices[0]),key(devices[1])};
+        if(!ids[0] || !ids[1] || ids[0]==ids[1])return;
+        if(auto f=std::fopen(profile,"wb")){
+            bool ok=std::fwrite(ids,sizeof(ids),1,f)==1;
+            if(std::fclose(f)==0 && ok)std::copy_n(ids,2,saved);
+        }
+    }
     HANDLE source(HANDLE device){
         if(!sinden)return device;
         if(auto it=identities.find(device);it!=identities.end())return it->second.primary;
@@ -177,7 +213,18 @@ struct Receiver {
             if(it==pending.end() || GetTickCount64()-it->second>1200)return;
         }
         pending.erase(device);
-        for(unsigned i=0;i<(pair?2:1);++i)if(!devices[i]){
+        unsigned begin=0;
+        if(profile && saved[0]){
+            const auto id=key(device);
+            if(id!=saved[0] && id!=saved[1])return;
+            begin=id==saved[1];
+            if(devices[begin])return;
+        }else if(pair && guns && !devices[0] && !devices[1]){
+            // Preserve first-click order when optical and button packets arrive separately.
+            const auto now=GetTickCount64();
+            for(auto& entry:pending)if(now-entry.second<=1200){begin=1;break;}
+        }
+        for(unsigned i=begin;i<(pair?2:1);++i)if(!devices[i]){
             devices[i]=device;
             auto& seat=bus->seat[i];
             seat.reset();
@@ -186,6 +233,7 @@ struct Receiver {
                 seat.packet(absolute.at(device),true);
             seat.packet(m,pair);
             if(!pair)InterlockedExchange(&seat.paired,1);
+            remember();
             return;
         }
     }
@@ -213,6 +261,8 @@ struct Receiver {
         bus=link.owners?reinterpret_cast<RawShared*>(const_cast<LONG*>(link.owners+2)):&solo;
         enabled=true;
         if(link.owners && link.role)return;
+        loadPair(link.owners && guns && std::getenv("TC4_LINK_LOCAL") ?
+                 (sinden?"sinden-pair.bin":"raw-pair.bin"):nullptr);
         devices[0]=devices[1]=nullptr;
         absolute.clear();
         pending.clear();
@@ -393,17 +443,27 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
         }
         RECT r{};
         if(!GetClientRect(hwnd,&r) || r.right<1 || r.bottom<1)return;
+        LONG ax=seat.x,ay=seat.y;
+        if(seat.absolute && link.owners){
+            static const auto axes=std::getenv("TC4_GUN_AXES");
+            if(axes && *axes>='0' && *axes<='7'){
+                const int flags=*axes-'0';
+                if(flags&1)std::swap(ax,ay);
+                if(flags&2)ax=65535-std::clamp<LONG>(ax,0,65535);
+                if(flags&4)ay=65535-std::clamp<LONG>(ay,0,65535);
+            }
+        }
         if(raw==3 && seat.absolute){
             // Sinden normalizes each gun against its own white frame.
-            x=double(seat.x)/65535.;
-            y=double(seat.y)/65535.;
+            x=std::clamp(double(ax)/65535.,0.,1.);
+            y=std::clamp(double(ay)/65535.,0.,1.);
         }else if(int absolute=seat.absolute){
             auto axis=[&](LONG v,int origin,int size,int single){
                 return (absolute==2?GetSystemMetrics(origin):0)+MulDiv(std::clamp<LONG>(v,0,65535),
                     GetSystemMetrics(absolute==2?size:single)-1,65535);
             };
-            POINT pos{axis(seat.x,SM_XVIRTUALSCREEN,SM_CXVIRTUALSCREEN,SM_CXSCREEN),
-                      axis(seat.y,SM_YVIRTUALSCREEN,SM_CYVIRTUALSCREEN,SM_CYSCREEN)};
+            POINT pos{axis(ax,SM_XVIRTUALSCREEN,SM_CXVIRTUALSCREEN,SM_CXSCREEN),
+                      axis(ay,SM_YVIRTUALSCREEN,SM_CYVIRTUALSCREEN,SM_CYSCREEN)};
             if(!ScreenToClient(hwnd,&pos))return;
             x=double(pos.x)/r.right;
             y=double(pos.y)/r.bottom;

@@ -5443,7 +5443,7 @@ void PS2Runtime::run()
                     if (selected != resolution)
                     {
                         resolution = selected;
-                        ps2x::hardware_gs::setRasterScale(resolution->rasterScale);
+                        ps2x::hardware_gs::setRasterScale(vpn3::rasterForSession(*resolution));
                         if (arcadePlay)
                         {
                             if (activeWindowMode == 2 && !std::getenv("TC4_LINK_LOCAL"))
@@ -5453,11 +5453,12 @@ void PS2Runtime::run()
                         }
                         else if (presentToWindow)
                         {
-                            SetWindowSize(resolution->width, resolution->height);
-                            ps2x::hardware_gs::resize(resolution->width, resolution->height);
+                            if (vpn3::splitScreen() == vpn3::SplitScreen::Off)
+                                SetWindowSize(resolution->width, resolution->height);
+                            ps2x::hardware_gs::resize(GetRenderWidth(), GetRenderHeight());
                         }
                         std::fprintf(stderr, "[VPN3 resolution] switched to %s, internal raster scale %dx\n",
-                                     resolution->label, resolution->rasterScale);
+                                     resolution->label, vpn3::rasterForSession(*resolution));
                     }
 #if defined(_WIN32)
                     if (arcadePlay && activeWindowMode != pauseSettings.windowMode)

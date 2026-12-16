@@ -1174,8 +1174,12 @@ bool GSDevice11::SupportsExclusiveFullscreen() const
 	return true;
 }
 
+namespace tc4wide { static void resetGroups(); }
 GSDevice::PresentResult GSDevice11::BeginPresent(bool frame_skip)
 {
+    // Actor visibility, deferred mesh pieces and shadows belong to one
+    // rendered frame. The camera tick can lag when two cabinets share a GPU.
+    tc4wide::resetGroups();
 	if (frame_skip || !m_swap_chain)
 		return PresentResult::FrameSkipped;
 
@@ -3292,15 +3296,19 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
  if(tc4wide::active.load(std::memory_order_relaxed) && !tc4wide::replaying){
      GSHWDrawConfig draw=config;
      std::vector<GSVertex> local;
-     if(!tc4wide::skip(draw,local,[this](GSHWDrawConfig& d){RenderHW(d);})){
-         tc4wide::replaying=true;
-         RenderHW(draw);
-         tc4wide::replaying=false;
+     // These draws have already passed the widescreen and overlay filters.
+     if(!tc4wide::skip(draw,local,[this](GSHWDrawConfig& d){SubmitTC4Draw(d);})){
+         SubmitTC4Draw(draw);
          config.colclip_update_area=draw.colclip_update_area;
      }
      return;
  }
  
+    SubmitTC4Draw(config);
+}
+
+void GSDevice11::SubmitTC4Draw(GSHWDrawConfig& config)
+{
 	const GSVector2i rtsize = (config.rt ? config.rt : config.ds)->GetSize();
 	GSTexture* colclip_rt = g_gs_device->GetColorClipTexture();
 	GSTexture* draw_rt = config.ps.HasColorROV() ? nullptr : config.rt;

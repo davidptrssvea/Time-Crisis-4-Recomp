@@ -182,7 +182,7 @@ namespace ps2x::hardware_gs
         config.vertexShaderExpand = false;
         config.maxQueuedFrames = 2;
         const vpn3::Resolution &resolution = vpn3::selectedResolution();
-        config.upscale = resolution.rasterScale;
+        config.upscale = vpn3::rasterForSession(resolution);
         if (const char *aa = std::getenv("VPN3_AA"))
             config.fxaa = std::string_view(aa) == "fxaa";
         if (const char *af = std::getenv("VPN3_AF"))

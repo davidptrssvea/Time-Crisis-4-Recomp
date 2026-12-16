@@ -22,6 +22,18 @@ namespace vpn3
         {"4k", "4K", 3840, 2160, 5},
     }};
 
+    // A shared 4K monitor gives each cabinet only 1920 horizontal pixels.
+    // Keep the swap chain at desktop size and the saved solo profile intact.
+    inline int rasterForSession(const Resolution &profile)
+    {
+        const auto *split = std::getenv("TC4_SPLIT_SCREEN");
+        if (split && std::getenv("TC4_LINK_LOCAL") && profile.rasterScale > 3 &&
+            (std::string_view(split) == "fit" || std::string_view(split) == "fill") &&
+            !std::getenv("TC4_FULL_RASTER"))
+            return 3;
+        return profile.rasterScale;
+    }
+
     inline const Resolution &selectedResolution()
     {
         if (const char *id = std::getenv("VPN3_RESOLUTION"))

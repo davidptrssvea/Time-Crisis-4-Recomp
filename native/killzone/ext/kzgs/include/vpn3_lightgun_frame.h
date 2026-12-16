@@ -20,7 +20,7 @@ inline std::atomic<int>& lightgunBorderSetting()
         if (!value)
             return 0;
         const int percent = std::atoi(value);
-        return percent == 100 || percent == 150 ? percent : 0;
+        return percent == 50 || percent == 100 || percent == 150 ? percent : 0;
     }()};
     return strength;
 }
@@ -63,7 +63,7 @@ inline LightgunFrame lightgunFrame(int width, int height, int strength,
     if ((!strength && split == SplitScreen::Off) || width < 32 || height < 32)
         return {};
     const int unit = std::min(width, height);
-    const int black = strength ? std::max(1, (unit * 3 + 50) / 100) : 0;
+    const int black = strength ? std::max(1, (unit * (strength == 50 ? 1 : 3) + 50) / 100) : 0;
     const int white = strength ? std::max(1, (unit * strength * 2 + 5000) / 10000) : 0;
     const int padding = black + white;
     if (split == SplitScreen::Fill)

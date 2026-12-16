@@ -19,6 +19,8 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **One screen, two players.** In **Local co-op → Window mode**, choose **Fullscreen Split-Screen (Fit)** for the original proportions with black bars or **Fullscreen Split-Screen (Fill)** to stretch each view across its half of the primary display. Both views keep their own sights and Sinden frames. Set the layout in the launcher before starting. F11 is disabled for this pair so the views stay together. Alt+Tab releases both windows.
 
+**4K split-screen.** Both fullscreen layouts keep the desktop output size. Each cabinet uses a 3× internal raster by default at 4K. For the original 5× detail, open **Local co-op → Split-screen & guns...**, enable **Full 5x raster at 4K** and save. Solo, LAN and separate windows keep their own resolution settings. For 16:9 without stretching, use **Fit**.
+
 **Cabinet background.** In **Local co-op**, choose **Fullscreen Split-Screen (Fit)** and click **Background...** to pick a local PNG, JPEG or BMP. One image spans both halves of the screen. It is centered and cropped to fit, with only the areas above and below the game visible. Use an image that matches your monitor's resolution and keep the important details near the top and bottom. Sinden borders keep a black margin. The launcher remembers the file location. If the file is unavailable, the bars stay black. Click **Remove** to clear the selection without deleting the image.
 
 **Arcade cabinets.** The launcher has a compact layout for 640×480 desktops. Under **Arcade settings → Startup**, choose **Solo** or **Local co-op** to start directly with saved controls. Hold **Shift** while opening the game to get back to the launcher. Select **Launcher** to restore normal startup.
@@ -41,7 +43,11 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **Playing with light guns?** Choose **Light gun (Raw Input)** in Solo or **Two light guns (Raw Input)** for local co-op. During Raw Input play the Windows pointer stays inside the focused game window, so a mouse-button pedal is less likely to click the desktop when you aim past the edge. Pause or switch windows to release the pointer. To hide the aiming overlay, choose **Esc → Controls → Player 1 or Player 2 → Crosshair → Off**.
 
-**Two Sindens (experimental)** — In Local co-op, select **Two Sinden light guns (per-window borders)**. Aim inside the first white frame and click with P1, then repeat with P2. Each gun must report a separate absolute mouse position. This preset maps each device to its own game view and adds the borders automatically. For a desktop-wide calibration, use the regular Raw Input option. You can check both devices in Solo under **Esc → Input Test → Two Sinden light guns**.
+**Two guns on one screen.** Open **Local co-op → Split-screen & guns... → Use recommended Sinden setup** for Raw Input, 4:3 and Fill with the in-game borders off. Start local co-op to save. Use your desktop tracking border and calibrate for each half of the screen.
+
+On first use, click P1 then P2. The launcher remembers each pair locally using device fingerprints. Click each device to join again in either order. Raw Input and per-window Sinden profiles have separate pairings. Select the corresponding controls before opening **Split-screen & guns...** to swap players or forget the pair after a hardware change. For each player you can swap X/Y, then invert either axis. Save these settings before starting. Check both players in **Esc → Input Test**.
+
+**Two Sindens (experimental)** — In Local co-op, select **Two Sinden light guns (per-window borders)**. Aim inside the first white frame and click with P1, then repeat with P2. Each gun must report a separate absolute mouse position. This preset maps each device to its own game view and adds the borders automatically. Try **Esc → Display → Light gun border → Thin** to reclaim screen space. Switch back to Normal or Thick if tracking suffers. For a desktop-wide calibration, use the regular Raw Input option. You can check both devices in Solo under **Esc → Input Test → Two Sinden light guns**.
 
 **Mouse sensitivity** — Under **Esc → Controls**, each player can set a gain from 10% to 300%. The default is 100%. This scales ordinary and relative Raw Input mouse movement. Absolute Raw Input coordinates keep their calibration.
 

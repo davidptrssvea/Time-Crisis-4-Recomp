@@ -70,6 +70,25 @@ static void testCabinetInput(){
     r.remove(buttons);
     assert(r.solo.seat[0].paired && !r.solo.seat[1].paired);
 
+    r.remove(first);
+    r.loadPair("test-pair.bin");
+    r.identities.emplace(first,Receiver::Identity{GUID{1},first});
+    r.identities.emplace(second,Receiver::Identity{GUID{2},second});
+    click.usButtonFlags=RI_MOUSE_LEFT_BUTTON_DOWN;
+    r.receive(first,click);
+    r.receive(second,pos);
+    r.receive(second,click);
+    r.receive(first,pos);
+    assert(r.devices[0]==first && r.devices[1]==second && r.saved[0] && r.saved[1]);
+    r.remove(first);r.remove(second);
+    r.loadPair("test-pair.bin");
+    r.identities.emplace(first,Receiver::Identity{GUID{2},first});
+    r.identities.emplace(second,Receiver::Identity{GUID{1},second});
+    r.receive(first,pos);r.receive(first,click);
+    r.receive(second,pos);r.receive(second,click);
+    assert(r.devices[0]==second && r.devices[1]==first);
+    std::remove("test-pair.bin");
+
     unsigned player[128]={};
     auto refill=[&]{return tc4::refillPracticeAmmo(reinterpret_cast<unsigned char*>(player));};
     player[0x44/4]=3;

@@ -128,6 +128,9 @@ class Launcher:
             self.buttons[mode] = btn
         chapter_label = label("Start chapter", 10, "#9fb6d3")
         chapter_label.pack(fill="x")
+        self.split_button = tk.Button(chapter_label, text="Split-screen & guns...", command=self.split_settings,
+            bg="#25344c", fg="white", bd=0, pady=0, font=("Segoe UI", 9), cursor="hand2")
+        self.preset = False
         self.solo_right = tk.BooleanVar(value=self.preferences.get("solo_side") == "2")
         self.side_toggle = tk.Checkbutton(chapter_label, text="Play as P2", variable=self.solo_right,
             bg="#101928", fg="#dfefff", selectcolor="#126596", activebackground="#25344c",
@@ -225,6 +228,10 @@ class Launcher:
             self.side_toggle.place(relx=1, rely=.5, anchor="e")
         else:
             self.side_toggle.place_forget()
+        self.preset = False
+        self.split_button.place_forget()
+        if m == "local":
+            self.split_button.place(relx=1, rely=.5, anchor="e")
         self.mode.set(m)
         self.last_mode = m
         for key, b in self.buttons.items():
@@ -336,7 +343,91 @@ class Launcher:
         win.grab_set()
         credit.focus_set()
 
+    def split_settings(self):
+        if self.busy or self.updates.installing:
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Local co-op")
+        win.transient(self.root)
+        win.configure(bg="#101928", padx=12, pady=10)
+        win.resizable(False, False)
+        def note(text):
+            tk.Label(win, text=text, bg="#101928", fg="#dfefff", justify="left").pack(anchor="w", pady=3)
+        def row():
+            line = tk.Frame(win, bg="#101928")
+            line.pack(fill="x", pady=4)
+            return line
+        def preset():
+            self.pad.current(2)
+            self.controls_changed()
+            self.aspect.current(2)
+            self.window_mode.current(self.window_modes.index("fill"))
+            self.show_background()
+            self.preset = True
+            win.destroy()
+            self.status.set("Ready for Raw Input, 4:3 and Fill. Start local co-op to save.")
+        self.make_button(win, "Use recommended Sinden setup", preset, True).pack(fill="x")
+        note("Two raw inputs, 4:3, Fill, no in-game borders. Use a desktop border.")
+        full = tk.BooleanVar(value=self.preferences.get("full_raster") == "1")
+        ttk.Checkbutton(row(), text="Full 5x raster at 4K (higher GPU load)", variable=full).pack(side="left")
+        note("Default: 3x per view at 4K in both fullscreen layouts.")
+        code = "s" if self.pad.current() == 4 else "r"
+        name = "Sinden per-window" if code == "s" else "Raw Input"
+        note(f"{name}   /   Edit the selected pair")
+        path = PREFS.parent / "link-local-1" / ("sinden-pair.bin" if code == "s" else "raw-pair.bin")
+        def pairing(swap):
+            try:
+                if swap:
+                    data = path.read_bytes() if path.is_file() else b""
+                    if len(data) != 16:
+                        messagebox.showinfo("Pair devices first", "Pair both devices in local co-op first.", parent=win)
+                        return
+                    temp = path.with_suffix(".tmp")
+                    temp.write_bytes(data[8:] + data[:8])
+                    temp.replace(path)
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError as exc:
+                messagebox.showerror("Could not change pairing", str(exc), parent=win)
+                return
+            result.set("Players swapped." if swap else "Pair P1 first, then P2 on next start.")
+        line = row()
+        for title, swap in (("Swap P1 / P2", True), ("Forget pairing", False)):
+            self.make_button(line, title, lambda s=swap: pairing(s)).pack(side="left", padx=4)
+        result = tk.StringVar(value="Pairing changes take effect immediately for the next game.")
+        tk.Label(win, textvariable=result, bg="#101928", fg="#7de2ff").pack(anchor="w")
+        axes = {}
+        for side in (1, 2):
+            key = f"{code}_axes_{side}"
+            value = self.preferences.get(key, "0")
+            flags = int(value) if value in tuple("01234567") else 0
+            line = row()
+            tk.Label(line, text=f"P{side}", bg="#101928", fg="white").pack(side="left", padx=5)
+            axes[key] = []
+            for bit, title in enumerate(("Swap X/Y", "Invert X", "Invert Y")):
+                var = tk.BooleanVar(value=bool(flags & (1 << bit)))
+                ttk.Checkbutton(line, text=title, variable=var).pack(side="left", padx=3)
+                axes[key].append(var)
+        def save():
+            changes = {key: str(sum(int(var.get()) << bit for bit, var in enumerate(group)))
+                       for key, group in axes.items()}
+            changes["full_raster"] = str(int(full.get()))
+            try:
+                play.save_choices(PREFS, changes)
+            except OSError as exc:
+                messagebox.showerror("Could not save settings", str(exc), parent=win)
+                return
+            self.preferences.update(changes)
+            win.destroy()
+        line = row()
+        self.make_button(line, "Save settings", save, True).pack(side="right")
+        self.make_button(line, "Close", win.destroy).pack(side="right", padx=5)
+        win.bind("<Escape>", lambda event: win.destroy())
+        win.grab_set()
+
     def controls_changed(self, event=None):
+        if event:
+            self.preset = False
         self.preferences[self.mode.get()] = str(self.pad.current())
         self.instructions()
 
@@ -387,8 +478,10 @@ class Launcher:
                 "P1 uses 5 and Enter. P2 uses 6 and 2. Change these in the pause menu.",
             ] if local else [lines[0], mouse])
             if local and self.pad.current() == 4:
-                lines[0] = "Aim inside each white border and pair P1 first, then P2."
+                lines[0] = "Aim inside each border. First setup: click P1, then P2."
                 lines.append("Use a separate absolute mouse device for each Sinden.")
+            if local and self.pad.current() == 2:
+                lines[0] = "Click each device. First setup: P1 first, then P2."
             if self.pad.current() == 2:
                 lines.append("Use absolute mouse mode and calibrate each window separately.")
         if local and self.pad.current() == 5:
@@ -575,6 +668,9 @@ class Launcher:
         self.controls_changed()
         display = {k: v for k, v in (("resolution", RES[self.res.current()]),
                    ("arcade_safe", ASPECT[self.aspect.current()])) if v is not None}
+        if mode == "local" and self.preset and self.pad.current() == 2:
+            display["border"] = "0"
+            self.preset = False
         if window.isdigit():
             display["window_mode"] = window
         self.stop.clear()

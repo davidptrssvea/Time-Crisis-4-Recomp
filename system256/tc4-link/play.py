@@ -132,6 +132,10 @@ def profile(side, local, session_name, controls, *, home=None):
                 env[name] = second
     if local:
         env["TC4_LINK_LOCAL"] = "1"
+        if controls in ("r", "s"):
+            axes = options.get(f"{controls}_axes_{side}", "0")
+            if axes in tuple("01234567"):
+                env["TC4_GUN_AXES"] = axes
         split = options.get("split_screen")
         if split == "fit":
             image = bezel_path(options.get("bezel_image", ""))
@@ -139,6 +143,8 @@ def profile(side, local, session_name, controls, *, home=None):
                 env["TC4_BEZEL"] = str(image)
         if split in ("fit", "fill"):
             env["TC4_SPLIT_SCREEN"] = split
+            if options.get("full_raster") == "1":
+                env["TC4_FULL_RASTER"] = "1"
         if split in ("fit", "fill") or env["VPN3_WINDOW_MODE"] == "1":
             env["VPN3_WINDOW_MODE"] = "0"
     if controls in ("m", "1", "2", "k", "K", "r", "d", "s"):
@@ -282,14 +288,14 @@ def save_choices(path, choices):
 
 
 def apply_display(home, env, choices):
-    valid = {"window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
+    valid = {"border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
     if not choices:
         return
     if any(v not in valid.get(k, ()) for k, v in choices.items()):
         raise ValueError("Invalid display setting")
     save_choices(home / SETTINGS, choices)
     for k, v in choices.items():
-        env["VPN3_" + k.upper()] = v
+        env["VPN3_SINDEN_BORDER" if k == "border" else "VPN3_" + k.upper()] = v
 
 
 # The launcher runs separately from the native game. Keep reports small and

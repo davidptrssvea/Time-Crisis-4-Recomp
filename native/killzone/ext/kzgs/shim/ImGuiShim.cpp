@@ -339,11 +339,11 @@ namespace
 		int af = static_cast<int>(std::find(std::begin(af_levels), std::end(af_levels), settings.af) - std::begin(af_levels));
 		if (ImGui::Combo("Anisotropic filtering", &af, "Off\0" "2x\0" "4x\0" "8x\0" "16x\0"))
 			settings.af = af_levels[af];
-		int border = settings.border == 150 ? 2 : settings.border == 100 ? 1 : 0;
+		int border = settings.border / 50;
         const char* mode=std::getenv("TC4_LINK_INPUT");
         if (ImGui::Combo("Light gun border", &border, mode && *mode=='s' ?
-            "Auto (Sinden)\0Normal\0Thick\0" : "Off\0Normal\0Thick\0"))
-			settings.border = border == 2 ? 150 : border == 1 ? 100 : 0;
+            "Auto (Sinden)\0Thin\0Normal\0Thick\0" : "Off\0Thin\0Normal\0Thick\0"))
+			settings.border = border * 50;
 		ImGui::PopItemWidth();
 		ImGui::Checkbox("FXAA", &settings.fxaa);
 		ImGui::SameLine(width + ImGui::GetStyle().WindowPadding.x);
