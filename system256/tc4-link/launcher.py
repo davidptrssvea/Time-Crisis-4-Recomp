@@ -17,7 +17,7 @@ from tc4_display import read_settings
 
 PREFS = play.ROOT / "system256" / "link-controls.ini"
 ASPECT = (None, "1", "0")
-RES = (None, "original", "720p", "1080p", "4k")
+RES = (None, "original", "720p", "1080p", "4k", "performance")
 
 
 # Positions are stored in link-controls.ini. Append new modes to preserve old profiles.
@@ -156,7 +156,7 @@ class Launcher:
         self.aspect = ttk.Combobox(row, state="readonly", width=25, font=("Segoe UI", 10),
             values=("Current aspect ratio", "16:9 Arcade Safe 2", "4:3 Original"))
         self.res = ttk.Combobox(row, state="readonly", width=24, font=("Segoe UI", 10),
-            values=("Current resolution", "Original", "720p", "1080p", "4K"))
+            values=("Current resolution", "Original", "720p", "1080p", "4K", "Performance (Original)"))
         self.aspect.pack(side="left", expand=True, fill="x", padx=(0, 8))
         self.res.pack(side="left", expand=True, fill="x")
         language_row = tk.Frame(area, bg="#101928")

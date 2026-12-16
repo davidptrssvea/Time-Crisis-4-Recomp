@@ -82,6 +82,14 @@ def profile(side, local, session_name, controls, *, home=None):
     # The pause menu rewrites cabinet settings. Keep the language with the
     # launcher preferences so both local players always use the same choice.
     options = read_settings(base / "link-controls.ini")
+    if not session_name and not local:
+        # Solo and its two-seat Input Test share the local cabinet pairings.
+        pairs = base / "link-local-1"
+        pairs.mkdir(exist_ok=True)
+        use_sinden = options.get("local") == "4"
+        if not (pairs / "raw-pair.bin").exists():
+            use_sinden = True
+        env["TC4_SOLO_PAIR"] = "s" if use_sinden and (pairs / "sinden-pair.bin").exists() else "r"
     if not session_name and options.get("solo_side") == "2":
         env["TC4_SOLO_P2"] = "1"
     prefs = arcade_choices(options)
@@ -291,9 +299,17 @@ def apply_display(home, env, choices):
     valid = {"cabinet_outputs": ("0", "1"), "border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
     if not choices:
         return
+    # A one-time preset, not a persistent override of the pause menu.
+    performance = choices.get("resolution") == "performance"
+    if performance:
+        choices = dict(choices, resolution="original")
     if any(v not in valid.get(k, ()) for k, v in choices.items()):
         raise ValueError("Invalid display setting")
-    save_choices(home / SETTINGS, choices)
+    if performance:
+        save_choices(home / SETTINGS, dict(choices, aa="0", af="0", crt="0", show_fps="1"))
+        env.update(VPN3_AA="off", VPN3_AF="0", VPN3_CRT="off", VPN3_SHOW_FPS="1")
+    else:
+        save_choices(home / SETTINGS, choices)
     for k, v in choices.items():
         env["VPN3_SINDEN_BORDER" if k == "border" else "VPN3_" + k.upper()] = v
 

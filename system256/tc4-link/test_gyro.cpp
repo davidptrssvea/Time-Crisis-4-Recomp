@@ -87,6 +87,23 @@ static void testCabinetInput(){
     r.receive(first,pos);r.receive(first,click);
     r.receive(second,pos);r.receive(second,click);
     assert(r.devices[0]==second && r.devices[1]==first);
+    // Return to Solo after Input Test. Reversed handles and a P2 trigger
+    // must not steal P1, even if P2 reports the first absolute position.
+    r.remove(first);r.remove(second);
+    r.pair=false;r.soloGun=true;
+    r.loadPair("test-pair.bin");
+    r.identities.emplace(first,Receiver::Identity{GUID{2},first});
+    r.identities.emplace(second,Receiver::Identity{GUID{1},second});
+    r.receive(first,pos);r.receive(first,click);
+    assert(!r.devices[0] && !r.solo.seat[0].pressed);
+    r.receive(second,pos);r.receive(second,click);
+    assert(r.devices[0]==second && r.solo.seat[0].pressed==1);
+    r.remove(second);
+    r.loadPair(nullptr);
+    r.receive(first,pos);
+    assert(!r.devices[0] && r.solo.seat[0].paired);
+    r.receive(second,pos);r.receive(second,click);
+    assert(r.devices[0]==second && r.solo.seat[0].pressed==1);
     std::remove("test-pair.bin");
 
     unsigned player[128]={};

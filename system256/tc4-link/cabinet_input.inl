@@ -132,6 +132,8 @@ struct Receiver {
     struct Identity { GUID container; HANDLE primary; };
     std::unordered_map<HANDLE,Identity> identities;
     bool sinden=false;
+    // Without a saved pair, hovering must not reserve the Solo seat.
+    bool soloGun=false;
     // Keep only local fingerprints. Device handles change on every reconnect.
     uint64_t saved[2]{};
     const char* profile=nullptr;
@@ -208,6 +210,14 @@ struct Receiver {
             if(pair && click)pending[device]=GetTickCount64();
             return;
         }
+        if(soloGun && !pair && !saved[0] && !click){
+            if(m.usFlags&MOUSE_MOVE_ABSOLUTE){
+                auto& preview=bus->seat[0];
+                preview.reset();
+                preview.packet(m,true);
+            }
+            return;
+        }
         if(pair && !click){
             auto it=pending.find(device);
             if(it==pending.end() || GetTickCount64()-it->second>1200)return;
@@ -251,8 +261,10 @@ struct Receiver {
     }
     void init(HWND hwnd,int raw,bool twoHere){
         const bool gunMode=raw!=2;
-        if(enabled && guns==gunMode && sinden==(raw==3) && localTest==twoHere)return;
-        sinden=raw==3;
+        const char* soloProfile=std::getenv("TC4_SOLO_PAIR");
+        const bool useSinden=raw==3 || (gunMode && !twoHere && soloProfile && *soloProfile=='s');
+        if(enabled && guns==gunMode && sinden==useSinden && localTest==twoHere)return;
+        sinden=useSinden;
         identities.clear();
         localTest=twoHere;
         auto& link=session();
@@ -261,8 +273,13 @@ struct Receiver {
         bus=link.owners?reinterpret_cast<RawShared*>(const_cast<LONG*>(link.owners+2)):&solo;
         enabled=true;
         if(link.owners && link.role)return;
-        loadPair(link.owners && guns && std::getenv("TC4_LINK_LOCAL") ?
-                 (sinden?"sinden-pair.bin":"raw-pair.bin"):nullptr);
+        soloGun=soloProfile && guns && !link.owners;
+        const char* file=nullptr;
+        if(soloGun)
+            file=sinden?"../link-local-1/sinden-pair.bin":"../link-local-1/raw-pair.bin";
+        else if(link.owners && guns && std::getenv("TC4_LINK_LOCAL"))
+            file=sinden?"sinden-pair.bin":"raw-pair.bin";
+        loadPair(file);
         devices[0]=devices[1]=nullptr;
         absolute.clear();
         pending.clear();
