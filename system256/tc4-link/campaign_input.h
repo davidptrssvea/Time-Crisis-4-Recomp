@@ -3,6 +3,28 @@
 #include <cstring>
 
 namespace tc4 {
+// Caller supplies a validated player block at the Solo gameplay barrier.
+// Preserve larger pickups and leave scripted equipment alone.
+inline unsigned refillPracticeAmmo(unsigned char* player) {
+    auto read=[&](unsigned offset){
+        unsigned v;
+        std::memcpy(&v,player+offset,4);
+        return v;
+    };
+    const unsigned mode=(read(0x18c)>>20)&15;
+    if (mode<1 || mode>4 || read(0x1d4)>=4 || read(0x44)-1u>=9) return 0;
+    constexpr unsigned stock[]={9,150,30,3};
+    unsigned changed=0;
+    for(unsigned i=0;i<4;i++){
+        const unsigned offset=0x1b4+i*4;
+        if(read(offset)<stock[i]){
+            std::memcpy(player+offset,stock+i,4);
+            changed|=1u<<i;
+        }
+    }
+    return changed;
+}
+
 struct CampaignInput {
     unsigned previousState=0, previousCount=0;
 

@@ -796,9 +796,11 @@ namespace
                                "Convoy", "Hangar", "Silo", "Final Battle"};
         if (!menu.chapterLinked) {
             ImGui::BeginDisabled(!menu.chapterReady && !menu.practiceLives);
-            ImGui::Checkbox("Practice Mode", &menu.practiceLives);
+            ImGui::Checkbox("Infinite Lives", &menu.practiceLives);
+            ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::TextDisabled("Unlimited lives  /  Solo");
+            ImGui::BeginDisabled(!menu.chapterReady && !menu.practiceAmmo);
+            ImGui::Checkbox("Infinite Ammo", &menu.practiceAmmo);
             ImGui::EndDisabled();
         }
         if (menu.chapterPeer)
@@ -822,7 +824,7 @@ namespace
                 if (col) ImGui::SameLine();
                 const int index = col*3+row+1;
                 char title[36];
-                std::snprintf(title, sizeof(title), menu.practiceLives && row==2 && col!=2 ? "%d  %s *" : "%d    %s", row+1, names[index-1]);
+                std::snprintf(title, sizeof(title), (menu.practiceLives || menu.practiceAmmo) && row==2 && col!=2 ? "%d  %s *" : "%d    %s", row+1, names[index-1]);
                 if (menu.selectedChapter != index) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
                 const bool clicked = ImGui::Button(title, ImVec2(width,30*scale));
                 if (menu.selectedChapter != index) ImGui::PopStyleColor();
@@ -834,12 +836,12 @@ namespace
         if (menu.selectedChapter != 10) ImGui::PopStyleColor();
         if (finalBattle) menu.selectedChapter = 10;
         ImGui::Spacing();
-        if (menu.practiceLives)
+        if (menu.practiceLives || menu.practiceAmmo)
             ImGui::TextDisabled("Boss areas: Airport, Laboratory and Final Battle.");
         else
             ImGui::TextDisabled("Loading replaces the current area for all players.");
         if (ImGui::Button(menu.selectedChapter == menu.currentChapter ? "Restart Chapter" :
-                          menu.practiceLives ? "Start Practice" : "Load Chapter", ImVec2(155*scale,33*scale)))
+                          (menu.practiceLives || menu.practiceAmmo) ? "Start Practice" : "Load Chapter", ImVec2(155*scale,33*scale)))
             frame.action = KzgsPauseAction::LoadChapter;
         if (frame.capture) RememberButton(frame.capture->retryX,frame.capture->retryY);
         ImGui::EndDisabled();
@@ -918,7 +920,7 @@ namespace
             }
             ImGui::SetCursorPosX(ImGui::GetCursorPosX()+31*scale);
             ImGui::PushFont(s_pause_heading, 24 * scale);
-			if (frame.menu.practiceLives)
+			if (frame.menu.practiceLives || frame.menu.practiceAmmo)
                 ImGui::TextUnformatted("Practice Mode");
             else if (frame.menu.practiceChapter)
                 ImGui::Text("Chapter %d Practice", frame.menu.practiceChapter);

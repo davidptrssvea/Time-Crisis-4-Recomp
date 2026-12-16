@@ -147,6 +147,7 @@ struct KzgsPauseMenuState
     int currentChapter = 0;
     int selectedChapter = 0;
     bool practiceLives = false;
+    bool practiceAmmo = false;
     bool chapterLinked = false;
     bool chapterReady = false;
     bool chapterPeer = false;

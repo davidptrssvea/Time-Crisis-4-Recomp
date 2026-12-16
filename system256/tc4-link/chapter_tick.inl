@@ -5,7 +5,15 @@
             // barrier. Loading, cutscenes, Continue and both Link peers own their state.
             static const bool soloSession=std::getenv("TC4_LINK_ID")==nullptr;
             static unsigned reserve=0;
-            if(!validCampaign || !soloSession)tc4Practice.store(false);
+            if(!validCampaign || !soloSession){
+                tc4Practice.store(false);
+                tc4PracticeAmmo.store(false);
+            } else if(tc4PracticeAmmo.load() && current>0 &&
+                      readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
+                const auto changed=tc4::refillPracticeAmmo(const_cast<unsigned char*>(rdram)+campaignState);
+                static const bool traceAmmo=std::getenv("TC4_TEST_AMMO")!=nullptr;
+                if(traceAmmo && changed)std::fprintf(stderr,"[TC4 practice] ammo mask=%x frame=%llu\n",changed,(unsigned long long)frame);
+            }
             if(!tc4Practice.load())reserve=0;
             else if(current>0 && readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
                 unsigned lives=readVpn3Word(rdram,campaignState+0x44);

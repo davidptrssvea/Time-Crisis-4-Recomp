@@ -97,7 +97,7 @@ The arcade cabinet put a dedicated voice speaker in front of the player. Enable 
 
 ## Skip straight to the fight
 
-Start from the opening sequence, jump into **any of the nine areas across three stages**, or go directly to the **final battle**. In Solo, open **Esc → Chapters** to change chapters without reopening the game. Turn on **Practice Mode** for unlimited lives and repeat the boss encounters at the airport, in the laboratory or in the finale.
+Start from the opening sequence, jump into **any of the nine areas across three stages**, or go directly to the **final battle**. In Solo, open **Esc → Chapters** to change chapters without reopening the game. During Solo gameplay, toggle **Infinite Lives** and **Infinite Ammo** independently under **Esc → Chapters**. Both start off each session. Ammo is replenished for the four standard weapons. Scripted equipment keeps its normal rules. You can also repeat the boss encounters at the airport, in the laboratory or in the finale.
 
 Choose **English, Japanese or Spanish** in the launcher. English is the default on either supported memory card. Spanish uses the arcade game's own text. Some HUD labels remain in English. The installer, launcher and PC pause menu stay in English.
 

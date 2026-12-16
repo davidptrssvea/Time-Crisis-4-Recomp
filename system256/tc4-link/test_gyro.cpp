@@ -70,6 +70,27 @@ static void testCabinetInput(){
     r.remove(buttons);
     assert(r.solo.seat[0].paired && !r.solo.seat[1].paired);
 
+    unsigned player[128]={};
+    auto refill=[&]{return tc4::refillPracticeAmmo(reinterpret_cast<unsigned char*>(player));};
+    player[0x44/4]=3;
+    assert(!refill());
+    player[0x18c/4]=0x100000;
+    player[0x1e0/4]=17;
+    assert(refill()==15 && !refill());
+    for(unsigned slot=0;slot<4;slot++){
+        player[0x1d4/4]=slot;
+        player[0x18c/4]=(slot+1)<<20;
+        --player[0x1b4/4+slot];
+        assert(refill()==(1u<<slot) && player[0x1e0/4]==17);
+    }
+    player[0x1b8/4]=250;
+    assert(!refill() && player[0x1b8/4]==250);
+    player[0x1c0/4]=0;
+    player[0x1d4/4]=4;
+    assert(!refill());
+    player[0x1d4/4]=0;
+    player[0x44/4]=0;
+    assert(!refill());
     tc4::CampaignInput campaign;
     unsigned ram[2400]={},*s=ram+1;
     auto update=[&](int chapter,bool next){return campaign.tick((unsigned char*)ram,4,chapter,next);};

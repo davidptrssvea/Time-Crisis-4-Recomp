@@ -21,7 +21,7 @@ static std::atomic<bool> tc4NextWeapon{false};
 extern "C" __declspec(dllimport) int tc4paused(int);
 extern "C" __declspec(dllimport) int tc4chapter(unsigned char*,unsigned,int);
 static std::atomic<int> chapterRequest{0}, chapterStatus{0};
-static std::atomic<bool> tc4Practice{false};
+static std::atomic<bool> tc4Practice{false}, tc4PracticeAmmo{false};
 extern "C" __declspec(dllimport) int tc4link(unsigned char*,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned*);
 #include "ThreadNaming.h"
 #include "Kernel/Stubs/Audio.h"
@@ -4262,7 +4262,15 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             // barrier. Loading, cutscenes, Continue and both Link peers own their state.
             static const bool soloSession=std::getenv("TC4_LINK_ID")==nullptr;
             static unsigned reserve=0;
-            if(!validCampaign || !soloSession)tc4Practice.store(false);
+            if(!validCampaign || !soloSession){
+                tc4Practice.store(false);
+                tc4PracticeAmmo.store(false);
+            } else if(tc4PracticeAmmo.load() && current>0 &&
+                      readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
+                const auto changed=tc4::refillPracticeAmmo(const_cast<unsigned char*>(rdram)+campaignState);
+                static const bool traceAmmo=std::getenv("TC4_TEST_AMMO")!=nullptr;
+                if(traceAmmo && changed)std::fprintf(stderr,"[TC4 practice] ammo mask=%x frame=%llu\n",changed,(unsigned long long)frame);
+            }
             if(!tc4Practice.load())reserve=0;
             else if(current>0 && readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
                 unsigned lives=readVpn3Word(rdram,campaignState+0x44);
@@ -5252,6 +5260,8 @@ void PS2Runtime::run()
                     if(!pauseMenuPresented){
                         pauseState.practiceLives=!chapterLink && (tc4Practice.load() ||
                             (hiddenProbe && pauseTestTick && pauseState.chapterReady && std::getenv("TC4_TEST_PRACTICE")));
+                        pauseState.practiceAmmo=!chapterLink && (tc4PracticeAmmo.load() ||
+                            (hiddenProbe && pauseTestTick && pauseState.chapterReady && std::getenv("TC4_TEST_AMMO")));
                         pauseState.selectedChapter=pauseState.currentChapter;
                         if(pauseTestTick && pauseState.currentChapter>0)
                             pauseState.selectedChapter=vpn3::setting("TC4_TEST_CHAPTER_TAB",pauseState.currentChapter,1,10);
@@ -5298,7 +5308,10 @@ void PS2Runtime::run()
                     }
                     const bool clicked = action == KzgsPauseAction::Resume;
                     resume |= clicked;
-                    if(!chapterLink)tc4Practice.store(pauseState.practiceLives);
+                    if(!chapterLink){
+                        tc4Practice.store(pauseState.practiceLives);
+                        tc4PracticeAmmo.store(pauseState.practiceAmmo);
+                    }
                     if(action==KzgsPauseAction::LoadChapter && pauseState.chapterReady){
                         const int choice=pauseState.selectedChapter;
                         bool accepted=!chapterLink;
