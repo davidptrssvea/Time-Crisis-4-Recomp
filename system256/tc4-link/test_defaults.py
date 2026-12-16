@@ -72,16 +72,25 @@ def test_profiles(root):
         play.save_choices(first, {"keys_shoot": "74", "keys_aim_left": "65"})
         _, env = play.profile(1, True, "test", "K")
         assert env["VPN3_KEYS_SHOOT"] == "74" and env["VPN3_KEYS_AIM_LEFT"] == "65"
+        image = base / "Cabinet = \u00c5.JPG"
+        image.touch()
+        play.save_choices(prefs, {"bezel_image": str(image)})
         for split in ("fit", "fill", "off", "invalid"):
             play.save_choices(prefs, {"split_screen": split})
             for side in (1, 2):
                 _, env = play.profile(side, True, "test", "K")
                 assert env["TC4_LINK_INPUT"] == "K"
                 assert env.get("TC4_SPLIT_SCREEN") == (split if split in ("fit", "fill") else None)
+                assert env.get("TC4_BEZEL") == (str(image) if split == "fit" else None)
                 _, env = play.profile(side, False, "test", "r")
-                assert "TC4_SPLIT_SCREEN" not in env
+                assert "TC4_SPLIT_SCREEN" not in env and "TC4_BEZEL" not in env
             _, env = play.profile(1, False, "", "", home=base/"local-play")
-            assert "TC4_SPLIT_SCREEN" not in env
+            assert "TC4_SPLIT_SCREEN" not in env and "TC4_BEZEL" not in env
+        image.unlink()
+        for value in (str(image), str(prefs), "relative.png", ""):
+            play.save_choices(prefs, {"split_screen": "fit", "bezel_image": value})
+            assert "TC4_BEZEL" not in play.profile(1, True, "test", "K")[1]
+        print("PASS: optional local Fit background, both players, missing and unsupported files")
         for width, height in ((640,480), (1365,767), (1920,1080), (3840,2160)):
             left, right = play.split_rects(width, height)
             assert left == (0, 0, width//2, height)

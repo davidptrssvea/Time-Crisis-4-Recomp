@@ -19,6 +19,8 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **One screen, two players.** In **Local co-op → Window mode**, choose **Fullscreen Split-Screen (Fit)** for the original proportions with black bars or **Fullscreen Split-Screen (Fill)** to stretch each view across its half of the primary display. Both views keep their own sights and Sinden frames. Set the layout in the launcher before starting. F11 is disabled for this pair so the views stay together. Alt+Tab releases both windows.
 
+**Cabinet background.** In **Local co-op**, choose **Fullscreen Split-Screen (Fit)** and click **Background...** to pick a local PNG, JPEG or BMP. One image spans both halves of the screen. It is centered and cropped to fit, with only the areas above and below the game visible. Use an image that matches your monitor's resolution and keep the important details near the top and bottom. Sinden borders keep a black margin. The launcher remembers the file location. If the file is unavailable, the bars stay black. Click **Remove** to clear the selection without deleting the image.
+
 **Arcade cabinets.** The launcher has a compact layout for 640×480 desktops. Under **Arcade settings → Startup**, choose **Solo** or **Local co-op** to start directly with saved controls. Hold **Shift** while opening the game to get back to the launcher. Select **Launcher** to restore normal startup.
 
 **Two PCs.** Choose **Host LAN** and **Join LAN** and share the host's local IPv4 address and connection code.

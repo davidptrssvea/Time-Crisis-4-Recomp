@@ -24,6 +24,9 @@
 #include <fstream>
 #include <sstream>
 #include <VersionHelpers.h>
+#include <wincodec.h>
+#include <new>
+#pragma comment(lib, "windowscodecs.lib")
 #include <d3dcompiler.h>
 #include <dxgidebug.h>
 #include "tc4_solo.h"
@@ -41,6 +44,62 @@
 // #define REPORT_LEAKED_OBJECTS 1
 
 static constexpr std::array<float, 4> s_present_clear_color = {};
+
+#ifdef KZGS_VPN3_LIGHTGUN_FRAME
+// Decode once per swap chain. Scale one centered image across both cabinets
+// and upload only this player's slice. Transparent pixels blend over black.
+static bool LoadTC4Bezel(ID3D11Device* device, const wchar_t* path, UINT width, UINT height,
+	ID3D11Texture2D** texture)
+{
+	if (!width || !height || width > 8192 || height > 8192 || width * height > 16777216)
+		return false;
+	const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+	if (FAILED(init) && init != RPC_E_CHANGED_MODE)
+		return false;
+	ScopedGuard cleanup([init]() { if (SUCCEEDED(init)) CoUninitialize(); });
+	wil::com_ptr_nothrow<IWICImagingFactory> factory;
+	wil::com_ptr_nothrow<IWICBitmapDecoder> decoder;
+	wil::com_ptr_nothrow<IWICBitmapFrameDecode> frame;
+	wil::com_ptr_nothrow<IWICBitmapClipper> clipper;
+	wil::com_ptr_nothrow<IWICFormatConverter> converter;
+	wil::com_ptr_nothrow<IWICBitmapScaler> scaler;
+	GUID format{};
+	UINT w = 0, h = 0;
+	if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+			IID_IWICImagingFactory, factory.put_void())) ||
+		FAILED(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put())) ||
+		FAILED(decoder->GetContainerFormat(&format)) ||
+		(format != GUID_ContainerFormatPng && format != GUID_ContainerFormatJpeg && format != GUID_ContainerFormatBmp) ||
+		FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&w, &h)) ||
+		!w || !h || w > 16384 || h > 16384 || w * h > 67108864)
+		return false;
+
+	const char* side = std::getenv("TC4_LINK_SIDE");
+	const bool right = side && *side == '2';
+	const UINT desktop = GetSystemMetrics(SM_CXSCREEN);
+	const UINT full = ((desktop + UINT(right)) / 2 == width) ? desktop : width * 2;
+	const int cw = std::clamp(int(h * full / height), 1, int(w));
+	const int ch = std::clamp(int(w * height / full), 1, int(h));
+	const WICRect crop{(int(w) - cw) / 2, (int(h) - ch) / 2, cw, ch};
+	const WICRect slice{right ? int(full - width) : 0, 0, int(width), int(height)};
+	const UINT stride = width * 4;
+	std::unique_ptr<BYTE[]> pixels(new (std::nothrow) BYTE[stride * height]);
+	if (!pixels || FAILED(factory->CreateBitmapClipper(clipper.put())) ||
+		FAILED(clipper->Initialize(frame.get(), &crop)) ||
+		FAILED(factory->CreateBitmapScaler(scaler.put())) ||
+		FAILED(scaler->Initialize(clipper.get(), full, height, WICBitmapInterpolationModeFant)) ||
+		// WIC scaling may change the pixel format. Convert to RGBA last.
+		FAILED(factory->CreateFormatConverter(converter.put())) ||
+		FAILED(converter->Initialize(scaler.get(), GUID_WICPixelFormat32bppPRGBA,
+			WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) ||
+		FAILED(converter->CopyPixels(&slice, stride, stride * height, pixels.get())))
+		return false;
+	const CD3D11_TEXTURE2D_DESC desc(DXGI_FORMAT_R8G8B8A8_UNORM, width, height, 1, 1,
+		D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE);
+	const D3D11_SUBRESOURCE_DATA data{pixels.get(), stride, 0};
+	return SUCCEEDED(device->CreateTexture2D(&desc, &data, texture));
+}
+#endif
 
 static bool SupportsTextureFormat(ID3D11Device* dev, DXGI_FORMAT format)
 {
@@ -977,6 +1036,15 @@ bool GSDevice11::CreateSwapChainRTV()
 		return false;
 	}
 
+#ifdef KZGS_VPN3_LIGHTGUN_FRAME
+	m_tc4_bezel.reset();
+	if (vpn3::splitScreen() == vpn3::SplitScreen::Fit)
+	{
+		const auto* path = _wgetenv(L"TC4_BEZEL");
+		if (path && *path && !LoadTC4Bezel(m_dev.get(), path, backbuffer_desc.Width, backbuffer_desc.Height, m_tc4_bezel.put()))
+			Console.Warning("TC4: background image unavailable, using black bars.");
+	}
+#endif
 	m_window_info.surface_width = backbuffer_desc.Width;
 	m_window_info.surface_height = backbuffer_desc.Height;
 	DevCon.WriteLn("D3D11: Swap chain buffer size: %ux%u", m_window_info.surface_width, m_window_info.surface_height);
@@ -1001,6 +1069,7 @@ void GSDevice11::DestroySwapChain()
 	if (!m_swap_chain)
 		return;
 
+	m_tc4_bezel.reset();
 	m_swap_chain_rtv.reset();
 
 	// switch out of fullscreen before destroying
@@ -1741,6 +1810,24 @@ void GSDevice11::PresentRect(GSTexture* sTex, const GSVector4& sRect, GSTexture*
 	GSVector4 target = dRect;
 #ifdef KZGS_VPN3_LIGHTGUN_FRAME
 	const auto frame = dTex ? vpn3::LightgunFrame{} : vpn3::lightgunFrame(ds.x, ds.y, vpn3::lightgunBorderStrength());
+	if (!dTex && m_tc4_bezel && frame.width > 0)
+	{
+		// Copy only the unused rows. Keep the tracking frame and its dark
+		// surround clear, even when the game changes aspect mid-session.
+		const int pad = frame.black + frame.white;
+		const int top = frame.y - pad;
+		const int bottom = frame.y + frame.height + pad;
+		wil::com_ptr_nothrow<ID3D11Resource> target_buffer;
+		m_swap_chain_rtv->GetResource(target_buffer.put());
+		auto copy_rows = [&](int start, int end) {
+			if (start >= end)
+				return;
+			const D3D11_BOX box{0, UINT(start), 0, UINT(ds.x), UINT(end), 1};
+			m_ctx->CopySubresourceRegion(target_buffer.get(), 0, 0, UINT(start), 0, m_tc4_bezel.get(), 0, &box);
+		};
+		copy_rows(0, top);
+		copy_rows(bottom, ds.y);
+	}
 	if (frame.white)
 	{
 		const LONG l = frame.x - frame.white, t = frame.y - frame.white;

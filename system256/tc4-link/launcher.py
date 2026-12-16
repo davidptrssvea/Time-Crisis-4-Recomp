@@ -7,7 +7,7 @@ import secrets
 import socket
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import play
 import chapters
 import updates
@@ -149,6 +149,15 @@ class Launcher:
         self.window_mode = ttk.Combobox(language_row, state="readonly", width=14, font=("Segoe UI", 10))
         self.window_mode.configure(width=27)
         self.window_mode.pack(side="right", expand=True, fill="x")
+        self.window_mode.bind("<<ComboboxSelected>>", self.show_background)
+        self.bezel_row = tk.Frame(area, bg="#101928")
+        self.bezel_choose = button(self.bezel_row, "Background...", self.choose_background)
+        self.bezel_choose.pack(side="left")
+        self.bezel_clear = button(self.bezel_row, "Remove", lambda: self.save_background(""))
+        self.bezel_clear.pack(side="right")
+        self.bezel_label = tk.Label(self.bezel_row, bg="#101928", fg="#d9e7f7",
+                                    font=("Segoe UI", 10), anchor="w", width=1)
+        self.bezel_label.pack(side="left", fill="x", expand=True, padx=10)
         self.network = tk.Frame(area, bg="#101928")
         self.host_label = tk.Label(self.network, fg="#9fb6d3", bg="#101928", font=("Segoe UI", 10))
         self.host_label.grid(row=0, column=0, sticky="w")
@@ -373,6 +382,38 @@ class Launcher:
         self.root.clipboard_clear()
         self.root.clipboard_append(self.code.get())
 
+    def show_background(self, event=None):
+        if self.mode.get() != "local" or self.window_modes[self.window_mode.current()] != "fit":
+            self.bezel_row.pack_forget()
+            return
+        self.bezel_row.pack(before=self.how, fill="x", pady=(2 if self.compact else 6, 0))
+        value = self.preferences.get("bezel_image", "")
+        image = play.bezel_path(value)
+        label = image.name if image else ("Image missing or unsupported" if value else "Black bars (default)")
+        self.bezel_label.configure(text=label if len(label) <= 32 else label[:16] + "..." + label[-13:])
+        self.bezel_choose.configure(state="normal")
+        self.bezel_clear.configure(state="normal" if value else "disabled")
+
+    def choose_background(self):
+        image = filedialog.askopenfilename(parent=self.root, title="Choose a split-screen background",
+                                           filetypes=[("Images", tuple("*" + x for x in play.BEZEL_TYPES))])
+        if image:
+            path = play.bezel_path(image)
+            if path:
+                self.save_background(str(path))
+            else:
+                self.status.set("Choose a PNG, JPEG or BMP file on a local drive.")
+
+    def save_background(self, value):
+        choices = {"bezel_image": value, "split_screen": "fit"}
+        try:
+            play.save_choices(PREFS, choices)
+        except OSError:
+            self.status.set("Unable to save the background. Check the installation folder permissions.")
+            return
+        self.preferences.update(choices)
+        self.show_background()
+
     def load_window_mode(self):
         mode = self.mode.get()
         folder = {"solo": "local-play", "local": "link-local-1",
@@ -389,6 +430,7 @@ class Launcher:
 
     def idle(self, msg=None):
         self.load_window_mode()
+        self.show_background()
         self.report_button.configure(state="normal" if self.last_report else "disabled")
         self.busy = False
         for b in self.buttons.values():
@@ -510,7 +552,8 @@ class Launcher:
         self.report_requested.clear()
         self.report_button.configure(state="normal")
         self.busy = True
-        for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.window_mode, self.language, self.arcade_button, self.address, self.token]:
+        for w in [*self.buttons.values(), self.chapter, self.pad, self.aspect, self.res, self.window_mode, self.language, self.arcade_button, self.address, self.token,
+                  self.bezel_choose, self.bezel_clear]:
             w.configure(state="disabled")
         if mode == "solo":
             controls = (("a",), ("1",), ("r",), ("d",))[self.pad.current()]

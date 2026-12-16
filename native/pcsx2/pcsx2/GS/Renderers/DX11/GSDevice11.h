@@ -131,6 +131,7 @@ private:
 
 	wil::com_ptr_nothrow<IDXGISwapChain1> m_swap_chain;
 	wil::com_ptr_nothrow<ID3D11RenderTargetView> m_swap_chain_rtv;
+	wil::com_ptr_nothrow<ID3D11Texture2D> m_tc4_bezel;
 
 	wil::com_ptr_nothrow<ID3D11Buffer> m_vb;
 	wil::com_ptr_nothrow<ID3D11Buffer> m_ib;

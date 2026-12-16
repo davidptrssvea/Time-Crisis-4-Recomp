@@ -81,7 +81,8 @@ def profile(side, local, session_name, controls, *, home=None):
         env["TC4_UPDATE_NOTICE"] = UPDATE_NOTICE
     # The pause menu rewrites cabinet settings. Keep the language with the
     # launcher preferences so both local players always use the same choice.
-    prefs = arcade_choices(read_settings(base / "link-controls.ini"))
+    options = read_settings(base / "link-controls.ini")
+    prefs = arcade_choices(options)
     env.update({"TC4_" + key.upper(): value for key, value in prefs.items()})
     env.update(
         VPN3_PLAY="1",
@@ -129,7 +130,11 @@ def profile(side, local, session_name, controls, *, home=None):
                 env[name] = second
     if local:
         env["TC4_LINK_LOCAL"] = "1"
-        split = read_settings(base / "link-controls.ini").get("split_screen")
+        split = options.get("split_screen")
+        if split == "fit":
+            image = bezel_path(options.get("bezel_image", ""))
+            if image:
+                env["TC4_BEZEL"] = str(image)
         if split in ("fit", "fill"):
             env["TC4_SPLIT_SCREEN"] = split
         if split in ("fit", "fill") or env["VPN3_WINDOW_MODE"] == "1":
@@ -242,6 +247,19 @@ def review_local_audio(prefs, offer):
     if read_settings(settings).get("master") == "0" and offer():
         save_choices(settings, {"master": "100"})
     save_choices(prefs, {"local_p2_audio_checked": "1"})
+
+
+BEZEL_TYPES = (".png", ".jpg", ".jpeg", ".bmp")
+
+
+def bezel_path(value):
+    path = Path(value)
+    if not path.is_absolute() or path.drive.startswith("\\\\") or path.suffix.lower() not in BEZEL_TYPES:
+        return None
+    try:
+        return path if path.is_file() else None
+    except (OSError, ValueError):
+        return None
 
 
 def save_choices(path, choices):
