@@ -45,7 +45,7 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **Two guns on one screen.** Open **Local co-op → Split-screen & guns... → Use recommended Sinden setup** for Raw Input, 4:3 and Fill with the in-game borders off. Start local co-op to save. Use your desktop tracking border and calibrate for each half of the screen.
 
-**Steam Deck and lower-powered PCs.** Choose **Performance (Original)** in the launcher resolution menu. It saves the original render resolution, disables FXAA, anisotropic filtering and CRT effects, and turns on the FPS counter. Your aspect ratio stays selectable. Try **4:3 Original** if the game still slows down. Adjust individual settings in the pause menu afterwards.
+**Steam Deck and lower-powered PCs.** Choose **Performance (Original)** in the launcher resolution menu. It saves the original render resolution, disables sharpening, FXAA, anisotropic filtering and CRT effects, and turns on the FPS counter. Your aspect ratio stays selectable. Try **4:3 Original** if the game still slows down. Adjust individual settings in the pause menu afterwards.
 
 In Solo, **Light gun (Raw Input)** uses the saved P1 device even when **Play as P2** is checked. That option changes the character. If both pairings exist, Solo follows the last saved Local co-op gun mode. Without a pairing, the first trigger selects the gun for that session. To save a pair from Solo, open **Esc → Input Test** and select the matching two-gun layout.
 
@@ -101,7 +101,8 @@ The camera and aiming math change together. Corner gauges move to the edges, pro
 
 **Try the same scene twice.** Pause at the airport, switch between SD and DX, and watch the lettering against the sky. Both cabinet presets preserve the selected rendering resolution.
 
-- **Original, 720p, 1080p and 4K** internal rendering presets, independent of the CRT effect.
+- **Original, 720p, 1080p, 4K and 6x** are available in the launcher and **Esc > Display**. The 6x preset renders at 3840 x 2688 before fitting the image to the selected aspect ratio and screen. It uses 44% more internal pixels than 5x (3200 x 2240). Selecting 6x in local split-screen runs both views at 6x regardless of the 4K checkbox.
+- **Sharpness (CAS)** under **Esc > Display** adjusts contrast-adaptive sharpening from 0 (off, the default) to 100%. Start around 30% and reduce it if edges look harsh. This works independently of FXAA and the resolution. Resume to see the result. The Performance preset resets sharpness to zero.
 - **Original arcade UI by default.** Enable **Esc → Display → HD UI** to upscale recognized HUD sheets locally from your own game files. Use **Dump HUD textures** to export original PNGs to `system256/hd-ui/dumps`. [Save edited PNGs](BUILD.md#dump-and-replace-hud-sheets) in `system256/hd-ui` to override the HUD. Existing RGBA files still work. No texture pack or portrait is bundled.
 - **VSync, FXAA and 16× anisotropic filtering** enabled on fresh profiles. Saved settings are preserved.
 

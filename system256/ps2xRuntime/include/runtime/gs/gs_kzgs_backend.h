@@ -21,7 +21,7 @@ namespace ps2x::hardware_gs
     bool active();
     uint64_t completedFrames();
     void resize(int width, int height);
-    void setDisplayOptions(bool fxaa, int af, bool vsync);
+    void setDisplayOptions(bool fxaa, int af, bool vsync, int sharpness);
     void setRasterScale(int scale);
     void sendPacket(const uint8_t *data, uint32_t size);
     void sendRegister(uint8_t address, uint64_t value);

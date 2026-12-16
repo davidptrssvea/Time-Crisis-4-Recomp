@@ -9,6 +9,7 @@ PROFILES = {
     "720p": ("720p", 2),
     "1080p": ("1080p", 3),
     "4k": ("4K", 5),
+    "6x": ("6x", 6),
 }
 
 
@@ -43,7 +44,7 @@ def pause_environment(path):
     numeric = {
         "master": range(401), "music": range(101), "voice": range(101),
         "effects": range(101), "crt": range(len(crt)), "aa": (0, 1),
-        "af": (0, 2, 4, 8, 16), "border": (0, 50, 100, 150),
+        "sharpness": range(101), "af": (0, 2, 4, 8, 16), "border": (0, 50, 100, 150),
         "window_mode": (0, 1, 2), "show_fps": (0, 1), "vsync": (0, 1), "player_mode": range(5),
         "mouse_aim_offset_x": range(-64, 65), "mouse_aim_offset_y": range(-64, 65),
         "sight_size": range(50, 251), "p2_sight_size": range(50, 251),
@@ -125,9 +126,9 @@ def choose(path, *, hidden=False):
         ttk.Label(
             box, text=f"{scale * 640} × {scale * 448} pixlar", font=("Segoe UI", 10)
         ).grid(row=row, column=2, sticky="e")
-    ttk.Separator(box).grid(row=6, column=0, columnspan=3, sticky="ew", pady=12)
+    ttk.Separator(box).grid(row=len(PROFILES)+2, column=0, columnspan=3, sticky="ew", pady=12)
     ttk.Label(box, text="I spelet kan du också byta under Esc → Display.").grid(
-        row=7, column=0, columnspan=3, sticky="w"
+        row=len(PROFILES)+3, column=0, columnspan=3, sticky="w"
     )
 
     def save():
@@ -139,7 +140,7 @@ def choose(path, *, hidden=False):
         app.destroy()
 
     buttons = ttk.Frame(box)
-    buttons.grid(row=8, column=0, columnspan=3, sticky="e", pady=(20, 0))
+    buttons.grid(row=len(PROFILES)+4, column=0, columnspan=3, sticky="e", pady=(20, 0))
     ttk.Button(buttons, text="Avbryt", command=app.destroy).pack(
         side="left", padx=(0, 8)
     )

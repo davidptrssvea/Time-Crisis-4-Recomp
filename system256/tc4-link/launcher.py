@@ -17,7 +17,7 @@ from tc4_display import read_settings
 
 PREFS = play.ROOT / "system256" / "link-controls.ini"
 ASPECT = (None, "1", "0")
-RES = (None, "original", "720p", "1080p", "4k", "performance")
+RES = (None, "original", "720p", "1080p", "4k", "6x", "performance")
 
 
 # Positions are stored in link-controls.ini. Append new modes to preserve old profiles.
@@ -156,7 +156,7 @@ class Launcher:
         self.aspect = ttk.Combobox(row, state="readonly", width=25, font=("Segoe UI", 10),
             values=("Current aspect ratio", "16:9 Arcade Safe 2", "4:3 Original"))
         self.res = ttk.Combobox(row, state="readonly", width=24, font=("Segoe UI", 10),
-            values=("Current resolution", "Original", "720p", "1080p", "4K", "Performance (Original)"))
+            values=("Current resolution", "Original", "720p", "1080p", "4K", "6x (3840 x 2688)", "Performance (Original)"))
         self.aspect.pack(side="left", expand=True, fill="x", padx=(0, 8))
         self.res.pack(side="left", expand=True, fill="x")
         language_row = tk.Frame(area, bg="#101928")
@@ -376,7 +376,7 @@ class Launcher:
         note("Two raw inputs, 4:3, Fill, no in-game borders. Use a desktop border.")
         full = tk.BooleanVar(value=self.preferences.get("full_raster") == "1")
         ttk.Checkbutton(row(), text="Full 5x raster at 4K (higher GPU load)", variable=full).pack(side="left")
-        note("Default: 3x per view at 4K in both fullscreen layouts.")
+        note("4K defaults to 3x per view. The 6x preset always uses 6x.")
         code = "s" if self.pad.current() == 4 else "r"
         name = "Sinden per-window" if code == "s" else "Raw Input"
         note(f"{name}   /   Edit the selected pair")

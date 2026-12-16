@@ -43,6 +43,15 @@ def test_profiles(root):
             assert env['VPN3_HD_UI'] == '1'
             assert env['VPN3_DUMP_HUD'] == '1'
             assert settings.read_bytes() == before
+            play.apply_display(home, env, {"resolution": "6x"})
+            for value, expected in [("0", "0"), ("35", "35"), ("100", "100"), ("101", "0"), ("-1", "0")]:
+                play.save_choices(settings, {"sharpness": value})
+                _, again = launch()
+                assert again["VPN3_RESOLUTION"] == "6x"
+                assert again.get("VPN3_SHARPNESS", "0") == expected
+            play.apply_display(home, env, {"resolution": "performance"})
+            _, again = launch()
+            assert again["VPN3_RESOLUTION"] == "original" and again["VPN3_SHARPNESS"] == "0"
             settings.write_bytes(saved)
         local=base / "local-play"
         for value in ("0","1"):

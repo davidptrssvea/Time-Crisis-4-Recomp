@@ -329,7 +329,7 @@ namespace
         } else {
             ImGui::Combo("Window mode", &settings.windowMode, "Borderless\0Fullscreen\0Windowed\0");
         }
-		ImGui::Combo("Resolution", &settings.resolution, "Original\0" "720p\0" "1080p\0" "4K\0");
+		ImGui::Combo("Resolution", &settings.resolution, "Original\0" "720p\0" "1080p\0" "4K\0" "6x (3840 x 2688)\0");
 		ImGui::Combo("Aspect ratio", &settings.arcadeSafe, "4:3 Original\0" "16:9 Arcade Safe 2\0");
         ImGui::TextDisabled("Display changes apply on resume.");
 		ImGui::Spacing();
@@ -337,7 +337,11 @@ namespace
 			nullptr, static_cast<int>(vpn3::crtProfiles.size()));
 		constexpr int af_levels[] = {0, 2, 4, 8, 16};
 		int af = static_cast<int>(std::find(std::begin(af_levels), std::end(af_levels), settings.af) - std::begin(af_levels));
-		if (ImGui::Combo("Anisotropic filtering", &af, "Off\0" "2x\0" "4x\0" "8x\0" "16x\0"))
+		ImGui::SliderInt("Sharpness (CAS)", &settings.sharpness, 0, 100,
+            settings.sharpness ? "%d%%" : "Off", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Contrast Adaptive Sharpening. Set to 0 to turn it off.");
+        if (ImGui::Combo("Anisotropic filtering", &af, "Off\0" "2x\0" "4x\0" "8x\0" "16x\0"))
 			settings.af = af_levels[af];
 		int border = settings.border / 50;
         const char* mode=std::getenv("TC4_LINK_INPUT");

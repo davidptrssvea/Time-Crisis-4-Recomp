@@ -183,6 +183,7 @@ namespace ps2x::hardware_gs
         config.maxQueuedFrames = 2;
         const vpn3::Resolution &resolution = vpn3::selectedResolution();
         config.upscale = vpn3::rasterForSession(resolution);
+        config.casSharpness = vpn3::sharpness();
         if (const char *aa = std::getenv("VPN3_AA"))
             config.fxaa = std::string_view(aa) == "fxaa";
         if (const char *af = std::getenv("VPN3_AF"))
@@ -216,7 +217,7 @@ namespace ps2x::hardware_gs
         }
         kzgsSetWideRatio(aspect == 14.0f / 9.0f ? aspect : 0.0f);
         std::fprintf(stderr, "[GS] Direct3D 11 enabled (internal raster scale %dx)\n", config.upscale);
-        std::fprintf(stderr, "[GS] AA=%s AF=%d\n", config.fxaa ? "FXAA" : "off", config.anisotropy);
+        std::fprintf(stderr, "[GS] AA=%s AF=%d CAS=%d\n", config.fxaa ? "FXAA" : "off", config.anisotropy, config.casSharpness);
         std::fprintf(stderr, "[GS] VSync %s\n", config.vsync ? "on" : "off");
         return true;
     }
@@ -226,13 +227,14 @@ namespace ps2x::hardware_gs
     uint64_t completedFrames() { return renderedFrames.load(std::memory_order_relaxed); }
     void resize(int width, int height) { kzgsResize(width, height); }
 
-    void setDisplayOptions(bool fxaa, int af, bool vsync)
+    void setDisplayOptions(bool fxaa, int af, bool vsync, int sharpness)
     {
-        if (config.fxaa == fxaa && config.anisotropy == af && config.vsync == vsync)
+        if (config.fxaa == fxaa && config.anisotropy == af && config.vsync == vsync && config.casSharpness == sharpness)
             return;
         config.fxaa = fxaa;
         config.anisotropy = af;
         config.vsync = vsync;
+        config.casSharpness = sharpness;
         kzgsUpdateConfig(config);
     }
 

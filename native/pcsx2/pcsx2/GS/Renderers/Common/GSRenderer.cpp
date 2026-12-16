@@ -586,6 +586,31 @@ void GSRenderer::EndPresentFrame()
 	ImGuiManager::NewFrame();
 }
 
+// CAS needs a separate render target before BeginPresentFrame. Use the same
+// pass for live gameplay and paused frames so the Display slider previews it.
+static void ApplyPresentationCAS(GSTexture*& current, GSVector4i& src_rect, GSVector4& src_uv, const GSVector4& draw_rect)
+{
+	if (GSConfig.CASMode != GSCASMode::Disabled)
+	{
+		static bool cas_log_once = false;
+		if (g_gs_device->Features().cas_sharpening)
+		{
+			// sharpen only if the IR is higher than the display resolution
+			const bool sharpen_only = (GSConfig.CASMode == GSCASMode::SharpenOnly ||
+			                           (current->GetWidth() > g_gs_device->GetWindowWidth() &&
+			                            current->GetHeight() > g_gs_device->GetWindowHeight()));
+			g_gs_device->CAS(current, src_rect, src_uv, draw_rect, sharpen_only);
+		}
+		else if (!cas_log_once)
+		{
+			Host::AddIconOSDMessage("CASUnsupported", ICON_FA_TRIANGLE_EXCLAMATION,
+				TRANSLATE_SV("GS", "CAS is not available, your graphics driver does not support the required functionality."),
+				10.0f);
+			cas_log_once = true;
+		}
+	}
+}
+
 void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 {
 	if (GSConfig.ShouldDump(s_n, g_perfmon.GetFrame()))
@@ -675,25 +700,7 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 				GetVideoMode() == GSVideoMode::SDTV_480P);
 			s_last_draw_rect = draw_rect;
 
-			if (GSConfig.CASMode != GSCASMode::Disabled)
-			{
-				static bool cas_log_once = false;
-				if (g_gs_device->Features().cas_sharpening)
-				{
-					// sharpen only if the IR is higher than the display resolution
-					const bool sharpen_only = (GSConfig.CASMode == GSCASMode::SharpenOnly ||
-					                           (current->GetWidth() > g_gs_device->GetWindowWidth() &&
-					                            current->GetHeight() > g_gs_device->GetWindowHeight()));
-					g_gs_device->CAS(current, src_rect, src_uv, draw_rect, sharpen_only);
-				}
-				else if (!cas_log_once)
-				{
-					Host::AddIconOSDMessage("CASUnsupported", ICON_FA_TRIANGLE_EXCLAMATION,
-						TRANSLATE_SV("GS", "CAS is not available, your graphics driver does not support the required functionality."),
-						10.0f);
-					cas_log_once = true;
-				}
-			}
+			ApplyPresentationCAS(current, src_rect, src_uv, draw_rect);
 		}
 
 		if (BeginPresentFrame(false))
@@ -993,18 +1000,23 @@ bool GSRenderer::IsSavingMetrics()
 
 void GSRenderer::PresentCurrentFrame()
 {
+	GSTexture* current = g_gs_device->GetCurrent();
+	GSVector4 src_uv, draw_rect;
+	if (current)
+	{
+		GSVector4i src_rect = CalculateDrawSrcRect(current, m_real_size);
+		src_uv = GSVector4(src_rect) / GSVector4(current->GetSize()).xyxy();
+		draw_rect = CalculateDrawDstRect(g_gs_device->GetWindowWidth(), g_gs_device->GetWindowHeight(),
+			src_rect, current->GetSize(), s_display_alignment, g_gs_device->UsesLowerLeftOrigin(),
+			GetVideoMode() == GSVideoMode::SDTV_480P);
+		s_last_draw_rect = draw_rect;
+		ApplyPresentationCAS(current, src_rect, src_uv, draw_rect);
+	}
+
 	if (BeginPresentFrame(false))
 	{
-		GSTexture* current = g_gs_device->GetCurrent();
 		if (current)
 		{
-			const GSVector4i src_rect(CalculateDrawSrcRect(current, m_real_size));
-			const GSVector4 src_uv(GSVector4(src_rect) / GSVector4(current->GetSize()).xyxy());
-			const GSVector4 draw_rect(CalculateDrawDstRect(g_gs_device->GetWindowWidth(), g_gs_device->GetWindowHeight(),
-				src_rect, current->GetSize(), s_display_alignment, g_gs_device->UsesLowerLeftOrigin(),
-				GetVideoMode() == GSVideoMode::SDTV_480P));
-			s_last_draw_rect = draw_rect;
-
 			const u64 current_time = Common::Timer::GetCurrentValue();
 			const float shader_time = static_cast<float>(Common::Timer::ConvertValueToSeconds(current_time - m_shader_time_start));
 

@@ -175,6 +175,7 @@ namespace
                 vpn3::arcadeCrtSetting().load(std::memory_order_relaxed), aa && std::string_view(aa) == "fxaa",
                 af == 2 || af == 4 || af == 8 || af == 16 ? af : 0,
                 vpn3::lightgunBorderStrength(), vpn3::setting("VPN3_SHOW_FPS", 0, 0, 1) != 0};
+        settings.sharpness = vpn3::sharpness();
         settings.resolution = static_cast<int>(&vpn3::selectedResolution() - vpn3::resolutions.data());
         int lastMode = vpn3::MouseAndController;
 #ifdef _WIN32
@@ -325,7 +326,7 @@ namespace
         vpn3Voice.attenuation.store(vpn3::attenuation(settings.voice), std::memory_order_relaxed);
         vpn3::arcadeCrtSetting().store(settings.crt, std::memory_order_relaxed);
         vpn3::lightgunBorderSetting().store(settings.border, std::memory_order_relaxed);
-        ps2x::hardware_gs::setDisplayOptions(settings.fxaa, settings.af, settings.vsync);
+        ps2x::hardware_gs::setDisplayOptions(settings.fxaa, settings.af, settings.vsync, settings.sharpness);
         kzgsSetShowFps(settings.showFps);
     }
 
@@ -341,6 +342,7 @@ namespace
             << "voice=" << settings.voice << '\n' << "effects=" << settings.effects << '\n'
             << "window_mode=" << settings.windowMode << '\n'
             << "arcade_safe=" << settings.arcadeSafe << '\n'
+            << "sharpness=" << settings.sharpness << '\n'
             << "dump_hud=" << settings.dumpHud << '\n'
             << "hd_ui=" << settings.hdUI << '\n'
             << "guide_focus=" << settings.guideFocus << '\n'

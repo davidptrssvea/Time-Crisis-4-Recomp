@@ -296,7 +296,7 @@ def save_choices(path, choices):
 
 
 def apply_display(home, env, choices):
-    valid = {"cabinet_outputs": ("0", "1"), "border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
+    valid = {"cabinet_outputs": ("0", "1"), "border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k", "6x")}
     if not choices:
         return
     # A one-time preset, not a persistent override of the pause menu.
@@ -306,8 +306,8 @@ def apply_display(home, env, choices):
     if any(v not in valid.get(k, ()) for k, v in choices.items()):
         raise ValueError("Invalid display setting")
     if performance:
-        save_choices(home / SETTINGS, dict(choices, aa="0", af="0", crt="0", show_fps="1"))
-        env.update(VPN3_AA="off", VPN3_AF="0", VPN3_CRT="off", VPN3_SHOW_FPS="1")
+        save_choices(home / SETTINGS, dict(choices, aa="0", af="0", sharpness="0", crt="0", show_fps="1"))
+        env.update(VPN3_AA="off", VPN3_AF="0", VPN3_SHARPNESS="0", VPN3_CRT="off", VPN3_SHOW_FPS="1")
     else:
         save_choices(home / SETTINGS, choices)
     for k, v in choices.items():
@@ -401,10 +401,10 @@ class SessionReport:
             options = []
             for key in ("TC4_GAME_LANGUAGE", "TC4_FREE_PLAY", "TC4_DIFFICULTY", "TC4_LIVES",
                         "TC4_OPERATOR_TEST", "TC4_SPLIT_SCREEN", "VPN3_CABINET_OUTPUTS", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
-                        "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
+                        "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_SHARPNESS", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
                 value = env.get(key, "")
                 if value in (*LANGUAGES, "fit", "fill", "fxaa", "off", "original", "720p", "1080p", "4k",
-                             "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
+                             "6x", "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
                     options.append(key.split("_", 1)[1] + "=" + value)
             lines.append("Launch: " + " ".join(options))
             lines.extend(_metrics(home))
