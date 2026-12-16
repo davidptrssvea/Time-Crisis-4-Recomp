@@ -47,7 +47,16 @@ The packaged setup is installer\Time-Crisis-4-Windows-Setup.exe. Only run it wit
 
 The game starts with the original UI. When enabled in Display, HD UI scales recognized HUD sheets from the player's own runtime texture uploads in memory. Texture IDs, dimensions and sample checks in `system256/royale/tc4_ui_ids.inl` identify the sheets. The renderer preserves the original atlas coordinates. No separate image tools are needed.
 
-Optional local overrides go in `system256/hd-ui/<hash>.rgba` beside the installed runtime, using eight lowercase hexadecimal digits and tightly packed RGBA8 at five times both dimensions. The optional Solo portrait uses `system256/hd-ui/solo.rgba` (1254 Ã— 1254 straight RGBA8). Older installations can retain `system256/arcade-safe-r12/solo.rgba`. Leave these files out of source, installer and update archives. Missing or invalid sizes fall back to local scaling or the original portrait.
+### Dump and replace HUD sheets
+
+1. Enable **Esc > Display > Dump HUD textures** and play through the menus or stages you want to edit. This option starts off, saves with your display settings and works independently of **HD UI**.
+2. Open `system256/hd-ui/dumps` next to the game executable. Each recognized sheet encountered in the session is saved once at its original resolution, including sheets seen before you enabled dumping. Existing files are preserved. Disable dumping when finished.
+3. Edit a copy in an image editor. Keep the eight-digit filename (for example `81ceb9b3.png`), sprite layout, aspect ratio and transparency. You can scale both dimensions together up to 4096 pixels per side. The original alpha bytes are preserved, so some graphics can look translucent in an editor.
+4. Save the edited PNG directly in `system256/hd-ui`, enable **HD UI** and restart the game to reload the files. To undo an override, move it out of that folder and restart.
+
+The exporter covers the 45 identified HUD sheets listed in `system256/royale/tc4_ui_ids.inl`. Streamed subtitles, 3D textures and the separate Solo portrait are excluded. Both local players can share the same dump folder.
+
+For each sheet, the loader tries `<hash>.png`, then `<hash>.rgba` (tightly packed straight RGBA8 at five times both original dimensions), then local upscaling. The optional portrait accepts a square `solo.png` or the existing 1254 x 1254 `solo.rgba` in the same folder. The older `system256/arcade-safe-r12/solo.rgba` path still works. Keep local artwork and dumps out of source, installer and update archives.
 
 ## Language and display defaults
 

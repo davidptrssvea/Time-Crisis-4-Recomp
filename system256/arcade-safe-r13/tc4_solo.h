@@ -15,13 +15,18 @@ static bool prepare(ID3D11Device* device) {
     const auto len=GetModuleFileNameW(nullptr,file,MAX_PATH);
     if(!len || len>=MAX_PATH)return false;
     auto base=std::filesystem::path(file).parent_path()/"system256";
-    auto path=base/"hd-ui"/"solo.rgba";
-    if(!std::filesystem::exists(path))path=base/"arcade-safe-r12"/"solo.rgba";
-    std::ifstream input(path,std::ios::binary|std::ios::ate);
-    constexpr int side=1254, k=4, atlas=512*k, w=200*k, h=296*k;
-    if(!input || input.tellg()!=std::streamoff(side*side*4))return false;
-    std::vector<unsigned char> source(side*side*4), pixels(atlas*atlas*4);
-    if(!input.seekg(0).read(reinterpret_cast<char*>(source.data()),source.size()))return false;
+    constexpr int k=4, atlas=512*k, w=200*k, h=296*k;
+    unsigned side=1254, height=side;
+    std::vector<unsigned char> source;
+    if(!tc4ui::readPng(base/"hd-ui"/"solo.png",side,height,source)){
+        auto path=base/"hd-ui"/"solo.rgba";
+        if(!std::filesystem::exists(path))path=base/"arcade-safe-r12"/"solo.rgba";
+        std::ifstream input(path,std::ios::binary|std::ios::ate);
+        if(!input || input.tellg()!=std::streamoff(side*side*4))return false;
+        source.resize(side*side*4);
+        if(!input.seekg(0).read(reinterpret_cast<char*>(source.data()),source.size()))return false;
+    }
+    std::vector<unsigned char> pixels(atlas*atlas*4);
     for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
         float u=(x+.5f)/w, v=(y+.5f)/h;
         // The PS2 has non-square pixels. Sample the centre of the square

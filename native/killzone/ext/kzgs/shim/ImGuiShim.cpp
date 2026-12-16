@@ -352,7 +352,10 @@ namespace
 		ImGui::SameLine(width + ImGui::GetStyle().WindowPadding.x);
 		ImGui::Checkbox("HD UI", &settings.hdUI);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Upscale HUD graphics locally. Optional files in system256/hd-ui take priority.");
+            ImGui::SetTooltip("Load PNG or RGBA replacements from system256/hd-ui. Upscale remaining HUD sheets locally.");
+        ImGui::Checkbox("Dump HUD textures", &settings.dumpHud);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Save original HUD sheets as PNGs in system256/hd-ui/dumps. Existing files are kept.");
 	}
 
 	void DrawSightSettings(KzgsPauseSettings& settings, int seat)

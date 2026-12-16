@@ -10,8 +10,11 @@
 #include <cstdint>
 #include <vector>
 #include <algorithm>
-#include <memory>
 #include <list>
+#include <future>
+#include <chrono>
+#include <memory>
+#include <native/deps/kzgs-deps/deps/include/png.h>
 #include <unordered_map>
 
 namespace tc4ui {
@@ -22,7 +25,8 @@ struct Sheet {
     uint32_t sample;
     ComPtr<ID3D11ShaderResourceView> view;
     bool reported=false;
-    // Keep at most one original per recognized hash for live HD toggles.
+    bool exported=false;
+    // Keep one original per recognized hash for live HD and dump toggles.
     std::vector<unsigned char> original;
 };
 static Sheet sheets[]={
@@ -172,7 +176,7 @@ void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const
             for(int j=0;j<w*4;++j) hash=(hash^pixels[row*pitch+j])*16777619u;
         for(auto& candidate:sheets) {
             if(hash==candidate.hash && w==candidate.width && h==candidate.height) {
-                if(!candidate.view && !candidate.reported && candidate.original.empty()){
+                if(candidate.original.empty()){
                     candidate.original.resize(size_t(w)*h*4);
                     for(int row=0;row<h;++row)
                         memcpy(candidate.original.data()+row*w*4,pixels+row*pitch,4*w);
@@ -185,18 +189,55 @@ void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const
     }
     rememberLabel(key,w,h,pixels,pitch);
 }
-static bool load(Sheet& sheet,ID3D11Device* device) {
+static std::filesystem::path hudFolder() {
     wchar_t file[MAX_PATH];
     const auto n=GetModuleFileNameW(nullptr,file,MAX_PATH);
-    if(!n || n>=MAX_PATH) return false;
-    char name[32];
-    snprintf(name,sizeof(name),"%08x.rgba",sheet.hash);
-    auto path=std::filesystem::path(file).parent_path() / "system256" / "hd-ui" / name;
-    std::ifstream input(path,std::ios::binary|std::ios::ate);
-    const UINT w=sheet.width*5, h=sheet.height*5;
-    if(!input || input.tellg()!=std::streamoff(w*h*4))return false;
-    std::vector<char> data(w*h*4);
-    if(!input.seekg(0).read(data.data(),data.size())) return false;
+    if(!n || n>=MAX_PATH) throw std::runtime_error("Cannot locate HUD folder");
+    return std::filesystem::path(file).parent_path() / "system256" / "hd-ui";
+}
+static std::filesystem::path sheetPath(uint32_t hash) {
+    char name[16];
+    snprintf(name,sizeof(name),"%08x.png",hash);
+    return name;
+}
+
+// Decode to straight RGBA8. Keep the original GS alpha bytes intact on a
+// dump/load round trip, including transparent texels with nonzero RGB.
+bool readPng(const std::filesystem::path& path, unsigned& w, unsigned& h,
+             std::vector<unsigned char>& data) {
+    std::unique_ptr<FILE,decltype(&fclose)> file(_wfopen(path.c_str(),L"rb"),fclose);
+    if(!file) return false;
+    struct Image : png_image {
+        Image():png_image{} { version=PNG_IMAGE_VERSION; }
+        ~Image(){png_image_free(this);}
+    } image;
+    if(!png_image_begin_read_from_stdio(&image,file.get()) ||
+       !image.width || !image.height || image.width>4096 || image.height>4096 ||
+       image.width*h!=image.height*w) {
+        fprintf(stderr,"[TC4 HUD] invalid PNG or wrong aspect ratio: %ls\n",path.c_str());
+        return false;
+    }
+    image.format=PNG_FORMAT_RGBA;
+    data.resize(PNG_IMAGE_SIZE(image));
+    if(!png_image_finish_read(&image,nullptr,data.data(),0,nullptr)){
+        fprintf(stderr,"[TC4 HUD] PNG decode failed: %ls\n",path.c_str());
+        return false;
+    }
+    w=image.width; h=image.height;
+    return true;
+}
+
+static bool load(Sheet& sheet,ID3D11Device* device) {
+    auto path=hudFolder()/sheetPath(sheet.hash);
+    UINT w=sheet.width,h=sheet.height;
+    std::vector<unsigned char> data;
+    if(!readPng(path,w,h,data)){
+        w*=5; h*=5;
+        std::ifstream input(path.replace_extension(".rgba"),std::ios::binary|std::ios::ate);
+        if(!input || input.tellg()!=std::streamoff(w*h*4))return false;
+        data.resize(w*h*4);
+        if(!input.seekg(0).read(reinterpret_cast<char*>(data.data()),data.size()))return false;
+    }
     D3D11_TEXTURE2D_DESC t{};
     t.Width=w;t.Height=h;t.ArraySize=t.MipLevels=t.SampleDesc.Count=1;
     t.Format=DXGI_FORMAT_R8G8B8A8_UNORM;t.Usage=D3D11_USAGE_IMMUTABLE;
@@ -206,10 +247,54 @@ static bool load(Sheet& sheet,ID3D11Device* device) {
     return SUCCEEDED(device->CreateTexture2D(&t,&init,&texture)) &&
         SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,&sheet.view));
 }
+// One background batch at a time. Originals stay alive until release()
+// joins the last batch. The render thread never waits for disk during play.
+static std::future<void> writer;
+static void exportSheet(const Sheet& sheet) {
+    auto dir=hudFolder()/"dumps";
+    std::filesystem::create_directories(dir);
+    auto path=dir/sheetPath(sheet.hash);
+    if(std::filesystem::exists(path))return;
+    auto tmp=path;
+    tmp+=L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
+    png_image image{};
+    image.version=PNG_IMAGE_VERSION;
+    image.width=sheet.width; image.height=sheet.height;
+    image.format=PNG_FORMAT_RGBA;
+    FILE* file=_wfopen(tmp.c_str(),L"wbx");
+    if(!file)throw std::runtime_error("Cannot open dump file");
+    bool ok=png_image_write_to_stdio(&image,file,0,sheet.original.data(),0,nullptr)!=0;
+    png_image_free(&image);
+    ok=fclose(file)==0 && ok;
+    // Two local players may encounter the same sheet simultaneously.
+    if(ok && MoveFileW(tmp.c_str(),path.c_str()))return;
+    DeleteFileW(tmp.c_str());
+    if(!std::filesystem::exists(path))throw std::runtime_error("Cannot save dump file");
+}
+static void exportPending(){
+    if(writer.valid() && writer.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+    std::vector<Sheet*> pending;
+    for(auto& sheet:sheets)
+        if(!sheet.exported && !sheet.original.empty())pending.push_back(&sheet);
+    if(pending.empty())return;
+    try {
+        writer=std::async(std::launch::async,[pending]{
+            for(auto* sheet:pending){
+                try { exportSheet(*sheet); }
+                catch(const std::exception& e){fprintf(stderr,"[TC4 HUD] %08x: %s\n",sheet->hash,e.what());}
+            }
+        });
+        for(auto* sheet:pending)sheet->exported=true;
+    } catch(const std::exception& e){
+        fprintf(stderr,"[TC4 HUD] %s\n",e.what());
+        dumpHud.store(false);
+    }
+}
 // Read the pack during startup or the paused frame on a live change.
 // Never perform file I/O in the GS draw callback.
 static bool prepared=false;
 void prepare(ID3D11Device* device) {
+    if(dumpHud.load(std::memory_order_relaxed))exportPending();
     if(prepared || !enabled.load(std::memory_order_relaxed)) return;
     prepared=true;
     unsigned count=0;
@@ -217,7 +302,6 @@ void prepare(ID3D11Device* device) {
         try {
             if(load(sheet,device)){
                 ++count;
-                sheet.original.clear();
             }
         } catch(const std::exception&) {
             sheet.view.Reset();
@@ -236,19 +320,19 @@ ID3D11ShaderResourceView* lookup(const void* key,ID3D11Device* device,bool fixed
         if(!local && !sheet.original.empty()){
             try { upscale(device,sheet.original,sheet.width,sheet.height,false,sheet.view); }
             catch(const std::exception&) { sheet.view.Reset(); }
-            sheet.original.clear();
         }
-        fprintf(stderr,"[TC4 UI] %08x %dx%d %s\n",sheet.hash,sheet.width*5,sheet.height*5,
+        fprintf(stderr,"[TC4 UI] %08x %s\n",sheet.hash,
             local?"local override":sheet.view?"generated locally":"original fallback");
     }
     return sheet.view.Get();
 }
 void release(){
+    if(writer.valid())writer.get();
     prepared=false;
     bindings.clear();labels.clear();budget=0;
     recent.clear();recentBytes=0;
     if(cacheBuilds)fprintf(stderr,"[TC4 label cache] builds=%u reused=%u\n",cacheBuilds,cacheHits);
     cacheHits=cacheBuilds=0;
-    for(auto& s:sheets){s.view.Reset();s.reported=false;s.original.clear();}
+    for(auto& s:sheets){s.view.Reset();s.reported=false;s.exported=false;s.original.clear();}
 }
 }

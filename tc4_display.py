@@ -49,7 +49,7 @@ def pause_environment(path):
         "sight_size": range(50, 251), "p2_sight_size": range(50, 251),
         "sight_thickness": range(50, 301), "p2_sight_thickness": range(50, 301),
         "sensitivity": range(10, 301), "cabinet_outputs": (0, 1), "pedal_hide": (0, 1),
-        "guide_focus": (0, 1), "hd_ui": (0, 1), "arcade_safe": (0, 1),
+        "guide_focus": (0, 1), "hd_ui": (0, 1), "dump_hud": (0, 1), "arcade_safe": (0, 1),
     }
     for action in ("shoot", "reload", "coin", "start", "pause", "next_weapon"):
         numeric["p2_" + action] = numeric["p1_" + action] = range(18)

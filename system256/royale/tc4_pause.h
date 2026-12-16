@@ -102,6 +102,7 @@ struct KzgsPauseSettings
 
 	bool guideFocus = true;
 	bool hdUI = false;
+	bool dumpHud = false;
 	int arcadeSafe = 0;
     bool secondCabinet = false;
     bool keyboardOnly = false;
