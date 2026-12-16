@@ -1,7 +1,7 @@
     // Indirect table entry 0x4cf0f8 is a small signed-division thunk
     // missing from the generated table. Tail-call the existing function
     // with its original argument and keep the caller's return address.
-    if(sourcePc==0x349404u && rdram && std::getenv("TC4_LINK_ID") && targetPc==0x34ca70u && kind==GuestBranchKind::IndirectCall){
+    if(sourcePc==0x349404u && rdram && targetPc==0x34ca70u && kind==GuestBranchKind::IndirectCall){
         const unsigned p=getRegU32(ctx,4);
         if(p<=PS2_RAM_SIZE-0x64u){
             const auto arg=int32_t(readVpn3Word(rdram,p+0x60u))/5;

@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string_view>
+#include <string>
 #include <system_error>
 
 #ifdef _MSC_VER
@@ -25,8 +26,10 @@ using Clock = std::chrono::steady_clock;
 constexpr int port = 8000;
 constexpr size_t clientLimit = 8;
 constexpr char gameName[] = "timecrs4";
-constexpr std::array names{"P1_LmpStart", "P2_LmpStart", "P1_GunRecoil", "P2_GunRecoil"};
-using Outputs = std::array<bool, names.size()>;
+constexpr std::array names{"P1_LmpStart", "P2_LmpStart", "P1_GunRecoil", "P2_GunRecoil",
+    "P1_Ammo","P1_Life","P1_Damaged","P1_Reload","P1_Death","P1_Weapon",
+    "P2_Ammo","P2_Life","P2_Damaged","P2_Reload","P2_Death","P2_Weapon"};
+using Outputs = std::array<int, names.size()>;
 constexpr size_t firstRecoil = 2;
 constexpr UINT firstOutputId = 12345;
 
@@ -57,7 +60,7 @@ bool sendBytes(SOCKET connection, std::string_view message)
     return true;
 }
 
-bool sendOutput(SOCKET connection, size_t index, bool value)
+bool sendOutput(SOCKET connection, size_t index, int value)
 {
     char line[48];
     const int size = std::snprintf(line, sizeof(line), "%s = %d\r", names[index], int(value));
@@ -69,6 +72,7 @@ class NetworkOutputs
 public:
     NetworkOutputs()
     {
+        outputStatus.store(-1);
         clients.fill(INVALID_SOCKET);
         WSADATA data{};
         const int error = WSAStartup(MAKEWORD(2, 2), &data);
@@ -95,6 +99,7 @@ public:
             closeConnection(listener);
             return;
         }
+        outputStatus.store(1);
         std::fprintf(stderr, "[TC4 OUTPUT] Listening on 127.0.0.1:%d.\n", port);
     }
 
@@ -127,6 +132,7 @@ public:
                 closeConnection(client);
         }
         // Accept at most one connection per poll so connection churn cannot delay pulses.
+        outputStatus.store(std::any_of(clients.begin(),clients.end(),[](auto c){return c!=INVALID_SOCKET;}) ? 2 : 1);
         SOCKET client = accept(listener, nullptr, nullptr);
         if (client == INVALID_SOCKET)
             return;
@@ -134,25 +140,21 @@ public:
         const BOOL noDelay = TRUE;
         if (free == clients.end() || !setNonblocking(client) ||
             setsockopt(client, IPPROTO_TCP, TCP_NODELAY,
-                       reinterpret_cast<const char *>(&noDelay), sizeof(noDelay)) != 0 ||
-            !sendBytes(client, "mame_start = timecrs4\r"))
+                       reinterpret_cast<const char *>(&noDelay), sizeof(noDelay)) != 0)
         {
             closeConnection(client);
             return;
         }
-        for (size_t output = 0; output < state.size(); ++output)
-        {
-            if (!sendOutput(client, output, state[output]))
-            {
-                closeConnection(client);
-                return;
-            }
-        }
+        // Give line-oriented clients the game name and all initial values in one write.
+        std::string hello="mame_start = timecrs4\r";
+        for(size_t i=0;i<state.size();++i)
+            hello+=std::string(names[i])+" = "+std::to_string(state[i])+"\r";
+        if(!sendBytes(client,hello)){closeConnection(client);return;}
         *free = client;
         std::fprintf(stderr,"[TC4 OUTPUT] TCP client connected.\n");
     }
 
-    void update(size_t index, bool value)
+    void update(size_t index, int value)
     {
         for (auto &client : clients)
         {
@@ -198,7 +200,7 @@ public:
         }
     }
 
-    void update(size_t index, bool value)
+    void update(size_t index, int value)
     {
         for (auto &client : clients)
         {
@@ -321,6 +323,8 @@ struct RecoilPulse
 void pumpOutputs(std::stop_token stop)
 {
     Outputs state{};
+    unsigned previous[2]{};
+    Clock::time_point until[2][3]{};
     NetworkOutputs network;
     WindowOutputs window(state);
     std::array<RecoilPulse, 2> recoil{};
@@ -328,13 +332,13 @@ void pumpOutputs(std::stop_token stop)
         recoil[seat].lastShot = cabinetShots[seat].load(std::memory_order_relaxed);
 
     std::array<unsigned,2> counts{};
-    const auto publish = [&](size_t index, bool value)
+    const auto publish = [&](size_t index, int value)
     {
         if (state[index] == value)
             return;
         state[index] = value;
         network.update(index, value);
-        if (value && index >= firstRecoil) {
+        if (value && index >= firstRecoil && index < firstRecoil+2) {
             const unsigned total = ++counts[index-firstRecoil];
             if (total == 1 || total % 50 == 0)
                 std::fprintf(stderr,"[TC4 OUTPUT] P%u events=%u\n",unsigned(index-firstRecoil+1),total);
@@ -350,6 +354,24 @@ void pumpOutputs(std::stop_token stop)
         for (size_t seat = 0; seat < recoil.size(); ++seat)
             publish(firstRecoil + seat, recoil[seat].update(
                 cabinetShots[seat].load(std::memory_order_relaxed), now, state[firstRecoil + seat]));
+        for(size_t i=0;i<2;++i){
+            const auto v=telemetry[i].load(), old=previous[i];
+            const unsigned ammo=v&1023, life=(v>>10)&15, slot=(v>>14)&3;
+            const size_t base=4+6*i;
+            if(old && v){
+                const unsigned before=(old>>10)&15;
+                if(life<before)until[i][0]=now+100ms;
+                // The normal pistol reloads in cover. Other increases include pickups.
+                if(slot==0 && ((old>>14)&3)==0 && ammo==9 && (old&1023)<9)
+                    until[i][1]=now+100ms;
+                if(before && !life)until[i][2]=now+100ms;
+            }
+            previous[i]=v;
+            publish(base,ammo);
+            publish(base+1,life);
+            for(unsigned e=0;e<3;++e)publish(base+2+e,now<until[i][e]);
+            publish(base+5,v?slot+1:0);
+        }
         network.poll(state);
 
         MSG message;
@@ -359,6 +381,7 @@ void pumpOutputs(std::stop_token stop)
     }
     for (size_t output = 0; output < state.size(); ++output)
         publish(output, false);
+    outputStatus.store(0);
 }
 }
 

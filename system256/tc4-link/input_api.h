@@ -8,6 +8,7 @@ struct TC4Input {
 };
 #ifndef TC4_INPUT_IMPL
 extern "C" __declspec(dllimport) unsigned tc4ShotEvent(bool);
+extern "C" __declspec(dllimport) unsigned tc4PeerTelemetry(unsigned);
 extern "C" __declspec(dllimport) void tc4poll(void*,int,int,const int*,const unsigned*,int,TC4Input*);
 extern "C" __declspec(dllimport) void tc4testpoll(void*,int,int,int,const int*,const unsigned*,int,TC4Input*);
 #endif

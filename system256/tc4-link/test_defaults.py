@@ -42,6 +42,15 @@ def test_profiles(root):
             assert env['VPN3_HD_UI'] == '1'
             assert settings.read_bytes() == before
             settings.write_bytes(saved)
+        local=base / "local-play"
+        for value in ("0","1"):
+            opts={}
+            play.apply_display(local,opts,{"cabinet_outputs":value})
+            assert opts["VPN3_CABINET_OUTPUTS"]==value
+            play.save_choices(local/play.SETTINGS,{"pedal_hide":value})
+            _, again=play.profile(1,False,"","r",home=local)
+            assert again["VPN3_PEDAL_HIDE"]==value and again["VPN3_CABINET_OUTPUTS"]==value
+        print("PASS: pedal direction and cabinet outputs persist")
         for window_mode in ('0', '1', '2'):
             home = base / 'local-play'
             env = {}

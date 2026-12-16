@@ -391,8 +391,13 @@ namespace
         if(ImGui::Button("Reset to 100%")) sensitivity=100;
         ImGui::SameLine();
         ImGui::TextDisabled("Relative movement only");
+        if(current) ImGui::Checkbox("Press pedal to hide / reload", &settings.pedalHide);
         if(current && !(settings.secondCabinet && std::getenv("TC4_LINK_LOCAL"))){
-            ImGui::Checkbox("Game-driven recoil (MAME outputs)", &settings.cabinetOutputs);
+            ImGui::Checkbox("Cabinet outputs (MAME / HOTR)", &settings.cabinetOutputs);
+            if(settings.cabinetOutputs)
+                ImGui::TextDisabled("%s",menu.outputStatus<0?"Port 8000 unavailable. Close other output servers." :
+                    menu.outputStatus==2?"TCP client connected on 127.0.0.1:8000" :
+                    menu.outputStatus==1?"Listening on 127.0.0.1:8000":"Resume to start the output server.");
         }
         if(settings.localProfiles) {
             int bank=menu.keyboardMap() ? 0 : 1;
@@ -795,11 +800,11 @@ namespace
         const char* names[] = {"Terminal", "Chase", "Airport", "Cave", "Forest", "Laboratory",
                                "Convoy", "Hangar", "Silo", "Final Battle"};
         if (!menu.chapterLinked) {
-            ImGui::BeginDisabled(!menu.chapterReady && !menu.practiceLives);
+            ImGui::BeginDisabled(!menu.practiceReady && !menu.practiceLives);
             ImGui::Checkbox("Infinite Lives", &menu.practiceLives);
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::BeginDisabled(!menu.chapterReady && !menu.practiceAmmo);
+            ImGui::BeginDisabled(!menu.practiceReady && !menu.practiceAmmo);
             ImGui::Checkbox("Infinite Ammo", &menu.practiceAmmo);
             ImGui::EndDisabled();
         }

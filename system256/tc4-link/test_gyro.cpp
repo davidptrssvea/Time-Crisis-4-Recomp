@@ -137,7 +137,18 @@ static void testCabinetInput(){
     s[0x2268/4]=1;s[0x1d4/4]=0;
     assert(!update(0,false));
     ++s[0x1e0/4];
-    assert(update(0,true) && s[0x1d4/4]==0 && !update(0,false));
+    assert(update(0,true) && s[0x1d4/4]==1 && !update(0,false));
+    s[0x2278/4]=5;
+    assert(!update(0,true) && s[0x1d4/4]==1);
+    s[0x2278/4]=4;
+    assert(tc4::playable(1,0,1,4) && !tc4::playable(1,0,1,5) && !tc4::playable(1,0,0,3));
+    for(bool pressed:{false,true}){
+        assert(tc4::pedalState(pressed,true,true,true)!=pressed);
+        assert(tc4::pedalState(pressed,false,true,true)==pressed);
+        assert(tc4::pedalState(pressed,true,false,true)==pressed);
+        assert(!tc4::pedalState(pressed,true,true,false));
+    }
+    s[0x1d4/4]=0;
     s[0x1e0/4]+=11;
     assert(!update(0,false));
     s[0x1d4/4]=2;s[0x1e0/4]+=11;

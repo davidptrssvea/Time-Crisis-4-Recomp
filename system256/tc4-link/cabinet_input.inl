@@ -95,7 +95,7 @@ struct RawSeat {
         }
     }
 };
-struct RawShared { volatile LONG ready; RawSeat seat[2]; volatile LONG peerShots; };
+struct RawShared { volatile LONG ready; RawSeat seat[2]; volatile LONG peerShots, peerTelemetry; };
 static_assert(sizeof(RawShared)<=96);
 bool inSession(){
     DWORD pid=0;GetWindowThreadProcessId(GetForegroundWindow(),&pid);
@@ -512,6 +512,14 @@ extern "C" __declspec(dllexport) void tc4testpoll(void* handle,int layout,int se
 
 // One loopback publisher for both local cabinets. The peer counter is
 // independent of Raw Input registration and survives device re-pairing.
+extern "C" __declspec(dllexport) unsigned tc4PeerTelemetry(unsigned sample){
+    auto &link=session();
+    if(!link.owners)return 0;
+    auto* bus=reinterpret_cast<RawShared*>(const_cast<LONG*>(link.owners+2));
+    if(link.role)InterlockedExchange(&bus->peerTelemetry,LONG(sample));
+    return unsigned(InterlockedCompareExchange(&bus->peerTelemetry,0,0));
+}
+
 extern "C" __declspec(dllexport) unsigned tc4ShotEvent(bool fired){
     auto &link=session();
     if(!link.owners)return 0;

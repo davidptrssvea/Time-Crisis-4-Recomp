@@ -121,6 +121,7 @@ struct KzgsPauseSettings
 
 	std::array<int, 2> sensitivity{100, 100};
     bool cabinetOutputs = false;
+    bool pedalHide = false;
     int windowMode = 0;
 	bool operator==(const KzgsPauseSettings&) const = default;
 };
@@ -150,6 +151,8 @@ struct KzgsPauseMenuState
     bool practiceAmmo = false;
     bool chapterLinked = false;
     bool chapterReady = false;
+    bool practiceReady = false;
+    int outputStatus = 0;
     bool chapterPeer = false;
 };
 

@@ -17,6 +17,7 @@
 
 #include "../../../tc4-link/input_api.h"
 #include "../../../tc4-link/campaign_input.h"
+static std::atomic<bool> tc4Playing{false};
 static std::atomic<bool> tc4NextWeapon{false};
 extern "C" __declspec(dllimport) int tc4paused(int);
 extern "C" __declspec(dllimport) int tc4chapter(unsigned char*,unsigned,int);
@@ -195,6 +196,7 @@ namespace
         settings.mouseAimOffsetY = vpn3::setting("VPN3_MOUSE_AIM_OFFSET_Y", 0, -vpn3::maxMouseAimOffset, vpn3::maxMouseAimOffset);
         settings.secondCabinet = std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2';
         settings.sensitivity[settings.secondCabinet]=vpn3::setting("VPN3_SENSITIVITY",100,10,300);
+        settings.pedalHide=vpn3::setting("VPN3_PEDAL_HIDE",0,0,1)!=0;
         settings.cabinetOutputs=vpn3::setting("VPN3_CABINET_OUTPUTS",0,0,1)!=0;
         const char* inputMode=std::getenv("TC4_LINK_INPUT");
         settings.keyboardOnly = inputMode && (*inputMode=='k' || *inputMode=='K');
@@ -351,6 +353,7 @@ namespace
             << "sight_thickness=" << settings.sightThickness[0] << '\n'
             << "p2_sight_thickness=" << settings.sightThickness[1] << '\n'
             << "sensitivity=" << settings.sensitivity[settings.secondCabinet] << '\n'
+            << "pedal_hide=" << settings.pedalHide << '\n'
             << "cabinet_outputs=" << settings.cabinetOutputs << '\n'
             << "mouse_aim_offset_x=" << settings.mouseAimOffsetX << '\n'
             << "mouse_aim_offset_y=" << settings.mouseAimOffsetY << '\n'
@@ -2470,7 +2473,7 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
     // Indirect table entry 0x4cf0f8 is a small signed-division thunk
     // missing from the generated table. Tail-call the existing function
     // with its original argument and keep the caller's return address.
-    if(sourcePc==0x349404u && rdram && std::getenv("TC4_LINK_ID") && targetPc==0x34ca70u && kind==GuestBranchKind::IndirectCall){
+    if(sourcePc==0x349404u && rdram && targetPc==0x34ca70u && kind==GuestBranchKind::IndirectCall){
         const unsigned p=getRegU32(ctx,4);
         if(p<=PS2_RAM_SIZE-0x64u){
             const auto arg=int32_t(readVpn3Word(rdram,p+0x60u))/5;
@@ -4239,20 +4242,35 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             std::memcpy(stage.data(), rdram + campaignState + 0x2260u, sizeof(stage));
         // Results scripts retain the preceding camera's stage tuple.
         const unsigned sectionId = validCampaign ? readVpn3Word(rdram, campaignState + 0x2278u) : 0;
-        tc4SetResultsAudio(validCampaign && readVpn3Word(rdram, campaignState + 0x21f0u)==0x282470u &&
+        const bool showingResults=validCampaign && readVpn3Word(rdram, campaignState + 0x21f0u)==0x282470u &&
             ((stage == std::array<uint32_t,3>{1,0,1} && sectionId==5) ||
              (stage == std::array<uint32_t,3>{1,3,1} && (sectionId==14 || sectionId==15)) ||
              (stage == std::array<uint32_t,3>{2,3,1} && (sectionId==23 || sectionId==24)) ||
-             (stage == std::array<uint32_t,3>{3,3,2} && (sectionId==36 || sectionId==37))));
+             (stage == std::array<uint32_t,3>{3,3,2} && (sectionId==36 || sectionId==37)));
+        tc4SetResultsAudio(showingResults);
         tc4_street_textures::setStreetScene(stage == std::array<uint32_t, 3>{1, 3, 1});
         if (rdram) {
             const auto current=tc4chapter(const_cast<unsigned char*>(rdram),unsigned(frame),chapterRequest.exchange(0));
             chapterStatus.store(current);
+            const bool playing=validCampaign && readVpn3Word(rdram,campaignState+0x21f0)==0x282470 &&
+                tc4::playable(stage[0],stage[1],stage[2],sectionId) && !showingResults;
+            tc4Playing.store(playing);
             static tc4::CampaignInput campaignInput;
             const bool shot=campaignInput.tick(const_cast<unsigned char*>(rdram),
-                validCampaign?campaignState:0,current,tc4NextWeapon.exchange(false));
+                validCampaign?campaignState:0,current,tc4NextWeapon.exchange(false) && playing);
             static const bool local=std::getenv("TC4_LINK_LOCAL")!=nullptr;
             static const unsigned seat=std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2';
+            unsigned sample=0;
+            if(playing){
+                const unsigned slot=readVpn3Word(rdram,campaignState+0x1d4);
+                if(slot<4)sample=vpn3::cabinetSample(slot,readVpn3Word(rdram,campaignState+0x1b4+slot*4),
+                                                   readVpn3Word(rdram,campaignState+0x44));
+            }
+            vpn3::telemetry[seat].store(sample);
+            if(local){
+                const unsigned other=tc4PeerTelemetry(sample);
+                if(!seat)vpn3::telemetry[1].store(other);
+            }
             if(shot)vpn3::cabinetShots[seat].fetch_add(1,std::memory_order_relaxed);
             if(local){
                 const unsigned peerShots=tc4ShotEvent(shot);
@@ -4265,14 +4283,13 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             if(!validCampaign || !soloSession){
                 tc4Practice.store(false);
                 tc4PracticeAmmo.store(false);
-            } else if(tc4PracticeAmmo.load() && current>0 &&
-                      readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
+            } else if(tc4PracticeAmmo.load() && playing) {
                 const auto changed=tc4::refillPracticeAmmo(const_cast<unsigned char*>(rdram)+campaignState);
                 static const bool traceAmmo=std::getenv("TC4_TEST_AMMO")!=nullptr;
                 if(traceAmmo && changed)std::fprintf(stderr,"[TC4 practice] ammo mask=%x frame=%llu\n",changed,(unsigned long long)frame);
             }
             if(!tc4Practice.load())reserve=0;
-            else if(current>0 && readVpn3Word(rdram,campaignState+0x21f0)==0x282470) {
+            else if(playing) {
                 unsigned lives=readVpn3Word(rdram,campaignState+0x44);
                 if(lives>=1 && lives<=9) {
                     if(!reserve)std::fprintf(stderr,"[TC4 practice] active chapter=%d frame=%llu\n",current,(unsigned long long)frame);
@@ -5254,14 +5271,16 @@ void PS2Runtime::run()
                     }
                     pauseState.currentChapter=chapterStatus.load();
                     pauseState.chapterLinked=chapterLink;
+                    pauseState.practiceReady=!chapterLink && tc4Playing.load();
+                    pauseState.outputStatus=vpn3::outputStatus.load();
                     pauseState.chapterPeer=chapterLink && pauseSettings.secondCabinet;
                     pauseState.chapterReady=pauseState.currentChapter>0 && !pauseState.chapterPeer &&
                         (!chapterLink || peerState==4);
                     if(!pauseMenuPresented){
                         pauseState.practiceLives=!chapterLink && (tc4Practice.load() ||
-                            (hiddenProbe && pauseTestTick && pauseState.chapterReady && std::getenv("TC4_TEST_PRACTICE")));
+                            (hiddenProbe && pauseTestTick && pauseState.practiceReady && std::getenv("TC4_TEST_PRACTICE")));
                         pauseState.practiceAmmo=!chapterLink && (tc4PracticeAmmo.load() ||
-                            (hiddenProbe && pauseTestTick && pauseState.chapterReady && std::getenv("TC4_TEST_AMMO")));
+                            (hiddenProbe && pauseTestTick && pauseState.practiceReady && std::getenv("TC4_TEST_AMMO")));
                         pauseState.selectedChapter=pauseState.currentChapter;
                         if(pauseTestTick && pauseState.currentChapter>0)
                             pauseState.selectedChapter=vpn3::setting("TC4_TEST_CHAPTER_TAB",pauseState.currentChapter,1,10);
@@ -5670,7 +5689,7 @@ void PS2Runtime::run()
             const bool cycle=(rawMode || dedicatedPad) ? device.active && (device.pressed&128u) :
                 focused && ((nextWeaponBinding && bindingPressed(nextWeaponBinding)) ||
                             (autoPad && padAction(vpn3::PadNextWeapon,true)));
-            if(tc4Cabinet && cycle && chapterStatus.load()>0)tc4NextWeapon.store(true);
+            if(tc4Cabinet && cycle && tc4Playing.load())tc4NextWeapon.store(true);
             const bool scaledMouseSight = pauseSettings.sight >= vpn3::HighContrastSight ||
                 pauseSettings.sightSize[0] != 100 || pauseSettings.sightThickness[0] != 100;
             const bool mouseAims = !padOwnsPlayerOne;
@@ -5735,7 +5754,9 @@ void PS2Runtime::run()
                         if (shoot[seat])
                             trigger.update(frame, aim, true, false, true);
                         const auto &position = !tc4Down && trigger.active(frame) ? trigger.shot() : aim;
-                        guns[seat] = tc4Gun(position, firing, frame < startUntil[seat], pedal);
+                        const bool canControl=(rawMode || dedicatedPad) ? device.active : focused;
+                        guns[seat] = tc4Gun(position, firing, frame < startUntil[seat],
+                            tc4::pedalState(pedal,pauseSettings.pedalHide,tc4Playing.load(),canControl));
                         if (tc4Service() && focused)
                             guns[seat].buttons |= tc4ServiceKeys(IsKeyDown(KEY_UP), IsKeyDown(KEY_DOWN),
                                                                 IsKeyDown(KEY_ENTER));

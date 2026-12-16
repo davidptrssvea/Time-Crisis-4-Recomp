@@ -288,7 +288,7 @@ def save_choices(path, choices):
 
 
 def apply_display(home, env, choices):
-    valid = {"border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
+    valid = {"cabinet_outputs": ("0", "1"), "border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k")}
     if not choices:
         return
     if any(v not in valid.get(k, ()) for k, v in choices.items()):

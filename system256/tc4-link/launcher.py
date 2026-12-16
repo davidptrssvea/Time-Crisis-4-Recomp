@@ -144,7 +144,13 @@ class Launcher:
         )
         self.pad.pack(fill="x", pady=(4, 9))
         self.pad.bind("<<ComboboxSelected>>", self.controls_changed)
-        label("Display settings saved at launch", 10, "#9fb6d3").pack(fill="x")
+        display_label = label("Display settings saved at launch", 10, "#9fb6d3")
+        display_label.pack(fill="x")
+        self.output_enabled = tk.BooleanVar()
+        self.output_toggle = tk.Checkbutton(display_label, text="MAME / HOTR", variable=self.output_enabled,
+            bg="#101928", fg="#dfefff", selectcolor="#126596", activebackground="#25344c",
+            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
+        self.output_toggle.place(relx=1, rely=.5, anchor="e")
         row = tk.Frame(area, bg="#101928")
         row.pack(fill="x", pady=(4, 10))
         self.aspect = ttk.Combobox(row, state="readonly", width=25, font=("Segoe UI", 10),
@@ -541,6 +547,8 @@ class Launcher:
                   "host": "link-lan-1", "join": "link-lan-2"}[mode]
         path = play.ROOT / "system256" / folder / play.SETTINGS
         saved = read_settings(path).get("window_mode", "0")
+        self.output_enabled.set(read_settings(path).get("cabinet_outputs") == "1")
+        self.output_toggle.configure(state="normal")
         self.window_modes = ("0", "2", "fit", "fill") if mode == "local" else ("0", "1", "2")
         split = read_settings(PREFS).get("split_screen")
         if mode == "local" and split in ("fit", "fill"):
@@ -671,6 +679,8 @@ class Launcher:
         if mode == "local" and self.preset and self.pad.current() == 2:
             display["border"] = "0"
             self.preset = False
+        display["cabinet_outputs"] = str(int(self.output_enabled.get()))
+        self.output_toggle.configure(state="disabled")
         if window.isdigit():
             display["window_mode"] = window
         self.stop.clear()

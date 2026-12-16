@@ -25,6 +25,16 @@ inline unsigned refillPracticeAmmo(unsigned char* player) {
     return changed;
 }
 
+inline bool playable(unsigned stage,unsigned area,unsigned phase,unsigned part){
+    return stage>=1 && stage<=3 && area<=3 &&
+        ((area==0 && stage==1 && phase==1 && part!=5) ||
+         (area>0 && (phase==1 || (stage==3 && area==3 && phase==2))));
+}
+
+inline bool pedalState(bool physical,bool hide,bool active,bool focused){
+    return hide && active ? focused && !physical : physical;
+}
+
 struct CampaignInput {
     unsigned previousState=0, previousCount=0;
 
@@ -58,7 +68,7 @@ struct CampaignInput {
                         (delta<=4 || (delta==11 && read(0x1d4)==2));
         previousState=state;
         previousCount=count;
-        if(!next || chapter<=0)return shot;
+        if(!next || (chapter<=0 && !(prologue && read(0x2278)!=5)))return shot;
 
         // Only the four regular weapon slots. Leave special scenes, Continue,
         // ammo, fire cooldowns and pedal state entirely under game control.

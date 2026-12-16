@@ -53,7 +53,11 @@ On first use, click P1 then P2. The launcher remembers each pair locally using d
 
 **Next weapon** — Bind this optional action under **Controls** or **Gamepad** for either player. Press once to cycle available weapons in regular combat, even out of cover. Leave it unassigned for the original controls. Scripted equipment stays under game control.
 
-**Game-driven recoil** — Enable **Game-driven recoil (MAME outputs)** under **Esc → Controls** to send shot events to a compatible local output client. The game identifier is `timecrs4`. In local co-op enable it in the P1 window for both players. The loopback connection on port 8000 carries separate `P1_GunRecoil` and `P2_GunRecoil` signals. This option starts off. If you see zeros, play part of a stage, then open **Report** in the launcher to check for a TCP connection and recorded output events. The counts are sampled, so they show a lower bound.
+**Cabinet outputs** — Tick **MAME / HOTR** in the launcher before starting, or use **Esc → Controls → Cabinet outputs (MAME / HOTR)** and resume. This is off by default. Local co-op uses the P1 server for both players. Select the MAME network client in your middleware and connect to `127.0.0.1:8000`. Reopen Controls to check whether the server is listening, connected or unable to bind. Close other servers using that port if necessary. The launcher’s **Report** also shows connection and shot counts.
+
+The server announces `mame_start = timecrs4` and sends the current state on connection. For each of `P1_` and `P2_`, it publishes `LmpStart`, `GunRecoil`, `Ammo` (current slot), `Life` (remaining lives), `Weapon` (1–4, zero when inactive), `Damaged` (life lost), `Reload` (standard pistol refilled) and `Death` (last life lost). The last three are 100 ms pulses. A pickup or slot change does not count as a pistol reload.
+
+**Pedal direction** — In **Esc → Controls**, turn on **Press pedal to hide / reload** to reverse the pedal during play. The title screen and Free Play start prompt retain the arcade behavior. Each local cabinet saves its own choice.
 
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
@@ -103,7 +107,7 @@ The arcade cabinet put a dedicated voice speaker in front of the player. Enable 
 
 ## Skip straight to the fight
 
-Start from the opening sequence, jump into **any of the nine areas across three stages**, or go directly to the **final battle**. In Solo, open **Esc → Chapters** to change chapters without reopening the game. During Solo gameplay, toggle **Infinite Lives** and **Infinite Ammo** independently under **Esc → Chapters**. Both start off each session. Ammo is replenished for the four standard weapons. Scripted equipment keeps its normal rules. You can also repeat the boss encounters at the airport, in the laboratory or in the finale.
+Start from the opening sequence, jump into **any of the nine areas across three stages**, or go directly to the **final battle**. In Solo, open **Esc → Chapters** to change chapters without reopening the game. During Solo gameplay, including the playable prologue, toggle **Infinite Lives** and **Infinite Ammo** independently under **Esc → Chapters**. Both start off each session. Ammo is replenished for the four standard weapons. Scripted equipment keeps its normal rules. You can also repeat the boss encounters at the airport, in the laboratory or in the finale.
 
 Choose **English, Japanese or Spanish** in the launcher. English is the default on either supported memory card. Spanish uses the arcade game's own text. Some HUD labels remain in English. The installer, launcher and PC pause menu stay in English.
 
