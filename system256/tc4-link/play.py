@@ -92,6 +92,8 @@ def profile(side, local, session_name, controls, *, home=None):
         env["TC4_SOLO_PAIR"] = "s" if use_sinden and (pairs / "sinden-pair.bin").exists() else "r"
     if not session_name and options.get("solo_side") == "2":
         env["TC4_SOLO_P2"] = "1"
+    if options.get("hide_aim") == "1":
+        env["TC4_HIDE_AIM"] = "1"
     prefs = arcade_choices(options)
     env.update({"TC4_" + key.upper(): value for key, value in prefs.items()})
     env.update(

@@ -302,18 +302,21 @@ class Launcher:
         difficulty = field(3, "Difficulty", play.DIFFICULTY, int(self.arcade["difficulty"]))
         lives = field(4, "Starting lives", play.LIVES, play.LIVES.index(self.arcade["lives"]))
 
+        hide_aim = tk.BooleanVar(value=self.preferences.get("hide_aim") == "1")
+        ttk.Checkbutton(win, text="Hide cursor and crosshairs during play (both players)",
+                        variable=hide_aim).grid(row=5, columnspan=2, sticky="w", pady=3)
         direct = tk.StringVar(value=self.preferences.get("direct_start", "off"))
         for col, value in enumerate(("off", "solo", "local")):
             if col == 0:
                 quick = tk.Frame(win, bg=bg)
-                quick.grid(row=5, columnspan=2, sticky="w")
+                quick.grid(row=6, columnspan=2, sticky="w")
                 tk.Label(quick, text="Startup", fg="#9fb6d3", bg=bg).pack(side="left", padx=(0, 10))
             ttk.Radiobutton(quick, text=("Launcher", "Solo", "Local co-op")[col],
                             variable=direct, value=value).pack(side="left", padx=4)
-        label("Hold Shift at startup to return to the launcher.", 9, "#9fb6d3").grid(row=6, columnspan=2, sticky="w")
+        label("Hold Shift at startup to return to the launcher.", 9, "#9fb6d3").grid(row=7, columnspan=2, sticky="w")
 
         def save():
-            changes = dict(direct_start=direct.get(), free_play=str(credit.current()), difficulty=str(difficulty.current()),
+            changes = dict(hide_aim="1" if hide_aim.get() else "0", direct_start=direct.get(), free_play=str(credit.current()), difficulty=str(difficulty.current()),
                            lives=lives.get(), game_language=tuple(play.LANGUAGES)[self.language.current()])
             try:
                 play.save_choices(PREFS, changes)
@@ -331,16 +334,16 @@ class Launcher:
             self.toggle(operator=True)
 
         bar = tk.Frame(win, bg=bg)
-        bar.grid(row=7, columnspan=2, sticky="ew", pady=4 if self.compact else 14)
+        bar.grid(row=8, columnspan=2, sticky="ew", pady=4 if self.compact else 14)
         self.make_button(bar, "Save settings", save, True).pack(side="right")
         self.make_button(bar, "Cancel", win.destroy).pack(side="right", padx=8)
-        ttk.Separator(win).grid(row=8, columnspan=2, sticky="ew")
-        label("Cabinet diagnostics", 13).grid(row=9, columnspan=2, sticky="w", pady=3 if self.compact else 12)
+        ttk.Separator(win).grid(row=9, columnspan=2, sticky="ew")
+        label("Cabinet diagnostics", 13).grid(row=10, columnspan=2, sticky="w", pady=3 if self.compact else 12)
         label("Opens a separate Solo session. Use Up / Down and Enter.\n"
               "Quit via Esc. Changes in Test Menu are temporary.\n"
               "Link and battery warnings can appear on PC.", 10, "#9fb6d3").grid(
-                  row=10, columnspan=2, sticky="w")
-        self.make_button(win, "Open Test Menu", service).grid(row=11, columnspan=2, sticky="w", pady=(10, 0))
+                  row=11, columnspan=2, sticky="w")
+        self.make_button(win, "Open Test Menu", service).grid(row=12, columnspan=2, sticky="w", pady=(10, 0))
         win.bind("<Escape>", lambda event: win.destroy())
         win.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2

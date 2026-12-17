@@ -62,6 +62,17 @@ def test_profiles(root):
             _, again=play.profile(1,False,"","r",home=local)
             assert again["VPN3_PEDAL_HIDE"]==value and again["VPN3_CABINET_OUTPUTS"]==value
         print("PASS: pedal direction and cabinet outputs persist")
+        for hidden in ("1", "0"):
+            play.save_choices(base / "link-controls.ini", {"hide_aim": hidden})
+            for side, linked, key, folder in [(1, False, "", "local-play"), (1, True, "pair", "link-local-1"),
+                                               (2, True, "pair", "link-local-2"), (2, False, "lan", "link-lan-2")]:
+                profile = base / folder
+                profile.mkdir(exist_ok=True)
+                play.save_choices(profile / play.SETTINGS, {"sight": "blue-circle"})
+                _, env = play.profile(side, linked, key, "r", home=profile)
+                assert ("TC4_HIDE_AIM" in env) == (hidden == "1")
+                assert env["VPN3_SIGHT"] == "blue-circle"
+        print("PASS: hide aim overrides both seats without changing styles")
         for window_mode in ('0', '1', '2'):
             home = base / 'local-play'
             env = {}

@@ -4932,6 +4932,8 @@ void PS2Runtime::run()
     std::array<uint64_t, 2> startUntil{};
     std::array<vpn3::MouseTrigger, 2> triggers{};
     tc4::ShootButton tc4Shoot;
+    // A launcher override must not replace the per-player styles saved on pause.
+    const bool hideAim = std::getenv("TC4_HIDE_AIM") != nullptr;
     bool cursorHidden = false;
 #ifdef PS2X_HAVE_KZGS
     std::array<vpn3::CabinetPad, 2> pads{};
@@ -4940,7 +4942,7 @@ void PS2Runtime::run()
     vpn3::Point priorPointer{};
     kzgsSetArcadeCrosshair(0);
     kzgsSetArcadeCrosshair(1);
-    const bool sightProbe = gpuPresentation && hiddenProbe && std::getenv("VPN3_TEST_SIGHT");
+    const bool sightProbe = !hideAim && gpuPresentation && hiddenProbe && std::getenv("VPN3_TEST_SIGHT");
     bool captureSight = false;
     if (sightProbe)
         kzgsSetArcadeCrosshair(0, pauseSettings.sight, 0.5f, 0.5f,
@@ -5708,7 +5710,7 @@ void PS2Runtime::run()
                 pointer.x < viewport.x + viewport.width && pointer.y < viewport.y + viewport.height);
             drawSight[0] |= mouseOverlay;
             const bool hideCursor = padOwnsPlayerOne || rawMode || mouseOverlay ||
-                (focused && pauseSettings.sight == vpn3::HiddenSight);
+                (focused && (hideAim || pauseSettings.sight == vpn3::HiddenSight));
             if (gpuPresentation && cursorHidden != hideCursor)
             {
                 cursorHidden = hideCursor;
@@ -5727,7 +5729,7 @@ void PS2Runtime::run()
                 if (gpuPresentation)
                 {
                     const auto &point = pointers[seat];
-                    if (drawSight[seat] && screenWidth > 0 && screenHeight > 0 &&
+                    if (!hideAim && drawSight[seat] && screenWidth > 0 && screenHeight > 0 &&
                         point.x >= 0 && point.x < screenWidth && point.y >= 0 && point.y < screenHeight)
                         kzgsSetArcadeCrosshair(static_cast<int>(seat), seat == 0 ? pauseSettings.sight : pauseSettings.p2Sight,
                                              static_cast<float>(point.x / screenWidth), static_cast<float>(point.y / screenHeight),
@@ -5789,7 +5791,7 @@ void PS2Runtime::run()
                     ShowCursor();
                 cursorHidden = showSight;
             }
-            if (!gpuPresentation && showSight && pauseSettings.sight != vpn3::HiddenSight)
+            if (!gpuPresentation && !hideAim && showSight && pauseSettings.sight != vpn3::HiddenSight)
             {
                 DrawCircleLines(static_cast<int>(aim.cursor.x), static_cast<int>(aim.cursor.y), 6.0f, WHITE);
                 DrawCircle(static_cast<int>(aim.cursor.x), static_cast<int>(aim.cursor.y), 1.0f, WHITE);
