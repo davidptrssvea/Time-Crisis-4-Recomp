@@ -40,7 +40,37 @@ struct Fake {
     }
     void unplug(){SDL_CloseJoystick(stick);assert(SDL_DetachVirtualJoystick(id));}
 };
+static void testLateGun(){
+    // Synthetic A49 input banks. No dump or graphics device required.
+    static unsigned ram[0xc20000/4]{};
+    auto data=reinterpret_cast<unsigned char*>(ram);
+    tc4::LateGun gun;
+    constexpr uint64_t shot=(1ull<<63)|(0x8008ull<<32)|(5678ull<<16)|1234;
+    ram[0xc1e12c/4]=0x78000;
+    gun.sample(data,shot,true);
+    assert(!gun.valid && ram[0xc1e12c/4]==0x78000);
+    ram[0x347010/4]=0x8c47e12c;
+    ram[0x347014/4]=0xaca7e11c;
+    ram[0x343234/4]=0x8ca40038;
+    ram[0xc1dfd4/4]=1;
+    gun.sample(data,shot,false);
+    assert(!gun.valid && ram[0xc1e12c/4]==0x78000);
+    gun.sample(data,shot,true);
+    assert(gun.valid && ram[0xc1e128/4]==0x880 && ram[0xc1e12c/4]==0x78880);
+    for(unsigned i=0;i<4;i++){
+        assert(ram[0xc1e008/4+2*i]==5678 && ram[0xc1e00c/4+2*i]==1234);
+    }
+    gun.sample(data,shot,true);
+    assert(!ram[0xc1e128/4] && ram[0xc1e130/4]==0x880);
+    gun.sample(data,(1ull<<63)|(4ull<<32),true);
+    assert(ram[0xc1e134/4]==0x880 && ram[0xc1e128/4]==0x400 && ram[0xc1e008/4]==5678);
+    gun.sample(data,0,true);
+    assert(!gun.valid);
+    puts("PASS late gun press, hold, release, pedal, offscreen and compatibility guards");
+}
+
 static void testCabinetInput(){
+    testLateGun();
     Receiver r;
     r.pair=r.guns=r.sinden=true;
     r.bus=&r.solo;

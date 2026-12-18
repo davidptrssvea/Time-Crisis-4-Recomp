@@ -45,6 +45,8 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **Two guns on one screen.** Open **Local co-op → Split-screen & guns... → Use recommended Sinden setup** for Raw Input, 4:3 and Fill with the in-game borders off. Start local co-op to save. Use your desktop tracking border and calibrate for each half of the screen.
 
+**Low Latency.** Check **Low Latency** in the launcher and start the game to save it. Hold Shift at startup if you use Direct Start. This optional setting samples aim, trigger and pedal together later in each gameplay tick and shortens the rendering queue. It applies to both local players. VSync stays as configured. In a 60 Hz Stage 1 test, simulated pistol shots registered in two ticks instead of four. Actual trigger-to-screen latency also depends on your controller and display. Turn this off if you notice uneven frame pacing or prefer the original aim smoothing.
+
 **Steam Deck and lower-powered PCs.** Choose **Performance (Original)** in the launcher resolution menu. It saves the original render resolution, disables sharpening, FXAA, anisotropic filtering and CRT effects, and turns on the FPS counter. Your aspect ratio stays selectable. Try **4:3 Original** if the game still slows down. Adjust individual settings in the pause menu afterwards.
 
 In Solo, **Light gun (Raw Input)** uses the saved P1 device even when **Play as P2** is checked. That option changes the character. If both pairings exist, Solo follows the last saved Local co-op gun mode. Without a pairing, the first trigger selects the gun for that session. To save a pair from Solo, open **Esc → Input Test** and select the matching two-gun layout.

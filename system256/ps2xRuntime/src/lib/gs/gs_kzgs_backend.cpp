@@ -180,7 +180,8 @@ namespace ps2x::hardware_gs
         config.halfPixelOffset = 0;
         config.nativeScaling = 0;
         config.vertexShaderExpand = false;
-        config.maxQueuedFrames = 2;
+        const char* latency = std::getenv("TC4_LOW_LATENCY");
+        config.maxQueuedFrames = latency && std::string_view(latency) == "1" ? 1 : 2;
         const vpn3::Resolution &resolution = vpn3::selectedResolution();
         config.upscale = vpn3::rasterForSession(resolution);
         config.casSharpness = vpn3::sharpness();

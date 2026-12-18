@@ -144,13 +144,18 @@ class Launcher:
         )
         self.pad.pack(fill="x", pady=(4, 9))
         self.pad.bind("<<ComboboxSelected>>", self.controls_changed)
-        display_label = label("Display settings saved at launch", 10, "#9fb6d3")
+        display_label = label("Display", 10, "#9fb6d3")
         display_label.pack(fill="x")
         self.output_enabled = tk.BooleanVar()
         self.output_toggle = tk.Checkbutton(display_label, text="MAME / HOTR", variable=self.output_enabled,
             bg="#101928", fg="#dfefff", selectcolor="#126596", activebackground="#25344c",
             activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
-        self.output_toggle.place(relx=1, rely=.5, anchor="e")
+        self.output_toggle.pack(side="right")
+        self.low_latency = tk.BooleanVar(value=self.preferences.get("low_latency") == "1")
+        self.latency_toggle = tk.Checkbutton(display_label, text="Low Latency", variable=self.low_latency,
+            bg="#101928", fg="#dfefff", selectcolor="#126596", activebackground="#25344c",
+            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
+        self.latency_toggle.pack(side="right", padx=(0, 10))
         row = tk.Frame(area, bg="#101928")
         row.pack(fill="x", pady=(4, 10))
         self.aspect = ttk.Combobox(row, state="readonly", width=25, font=("Segoe UI", 10),
@@ -552,6 +557,7 @@ class Launcher:
         saved = read_settings(path).get("window_mode", "0")
         self.output_enabled.set(read_settings(path).get("cabinet_outputs") == "1")
         self.output_toggle.configure(state="normal")
+        self.latency_toggle.configure(state="normal")
         self.window_modes = ("0", "2", "fit", "fill") if mode == "local" else ("0", "1", "2")
         split = read_settings(PREFS).get("split_screen")
         if mode == "local" and split in ("fit", "fill"):
@@ -667,7 +673,7 @@ class Launcher:
                     "Player 2 audio", "Earlier versions muted Player 2 by default. Turn on Player 2 audio at 100%?",
                     detail="You can change this anytime in the second window under Esc > Audio > Master volume.", parent=self.root))
             window = self.window_modes[self.window_mode.current()]
-            choices = {mode: str(self.pad.current()), "game_language": tuple(play.LANGUAGES)[self.language.current()]}
+            choices = {"low_latency": str(int(self.low_latency.get())), mode: str(self.pad.current()), "game_language": tuple(play.LANGUAGES)[self.language.current()]}
             if mode == "solo":
                 choices["solo_side"] = "2" if self.solo_right.get() else "1"
             if mode == "local":
@@ -684,6 +690,7 @@ class Launcher:
             self.preset = False
         display["cabinet_outputs"] = str(int(self.output_enabled.get()))
         self.output_toggle.configure(state="disabled")
+        self.latency_toggle.configure(state="disabled")
         if window.isdigit():
             display["window_mode"] = window
         self.stop.clear()

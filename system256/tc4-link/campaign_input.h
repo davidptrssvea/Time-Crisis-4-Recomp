@@ -3,6 +3,41 @@
 #include <cstring>
 
 namespace tc4 {
+// A49 copies the pending JVS switches to its gameplay bank once per tick.
+// Sample the latest local trigger, pedal and sensor together before that
+// copy. Never touch the start, service, coin or network state.
+struct LateGun {
+    unsigned previous=0;
+    bool valid=false;
+    void sample(unsigned char* ram, uint64_t packed, bool playing) {
+        auto word=[&](unsigned addr){unsigned v;std::memcpy(&v,ram+addr,4);return v;};
+        if(!playing || !packed || !ram || word(0x347010)!=0x8c47e12c ||
+           word(0x347014)!=0xaca7e11c || word(0x343234)!=0x8ca40038 ||
+           word(0xc1dfd4)!=1) {
+            valid=false;
+            return;
+        }
+        constexpr unsigned mask=0x0c80;
+        const unsigned switches=unsigned(packed>>32);
+        const unsigned now=((switches&12)<<8)|((switches&0x8000)>>8);
+        const unsigned prev=valid?previous:word(0xc1e11c)&mask;
+        auto merge=[&](unsigned addr,unsigned bits){
+            unsigned result=(word(addr)&~mask)|bits;
+            std::memcpy(ram+addr,&result,4);
+        };
+        merge(0xc1e128,now&~prev);
+        merge(0xc1e12c,now);
+        merge(0xc1e130,prev);
+        merge(0xc1e134,prev&~now);
+        previous=now;
+        valid=true;
+        // The game averages up to four samples. Supply the same point as
+        // the trigger, in the original 16-bit gun coordinate system.
+        const int point[]={int((packed>>16)&65535),int(packed&65535)};
+        if(!(switches&4))for(unsigned i=0;i<4;i++)
+            std::memcpy(ram+0xc1e008+i*sizeof(point),point,sizeof(point));
+    }
+};
 // Caller supplies a validated player block at the Solo gameplay barrier.
 // Preserve larger pickups and leave scripted equipment alone.
 inline unsigned refillPracticeAmmo(unsigned char* player) {

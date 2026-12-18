@@ -7,6 +7,8 @@
 
 namespace vpn3
 {
+    void waitForCabinetInput();
+
     inline int rawDesktopCoordinate(int value, int origin, int extent)
     {
         return origin + static_cast<int>((static_cast<int64_t>(std::clamp(value, 0, 65535)) *

@@ -12,6 +12,14 @@
 
 namespace vpn3
 {
+    void waitForCabinetInput()
+    {
+        // Wake on new input; the timeout also services polled controllers.
+        // Do not repeatedly wake on a message already inspected by GLFW.
+        if (MsgWaitForMultipleObjectsEx(0, nullptr, 2, QS_INPUT, 0) == WAIT_FAILED)
+            Sleep(2);
+    }
+
     struct RawMouse::State
     {
         HWND window = nullptr;

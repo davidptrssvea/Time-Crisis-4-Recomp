@@ -21,6 +21,8 @@
 #include "IconsFontAwesome.h"
 
 #include <bit>
+#include <cstdlib>
+#include <string_view>
 #include <fstream>
 #include <sstream>
 #include <VersionHelpers.h>
@@ -248,6 +250,17 @@ bool GSDevice11::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
 	}
 	else
 		Console.Error("D3D11: Failed to obtain adapter name.");
+
+	// This device belongs to one cabinet. Keep the driver's default unless opted in.
+	const char* latency = std::getenv("TC4_LOW_LATENCY");
+	if (latency && std::string_view(latency) == "1")
+	{
+		wil::com_ptr_nothrow<IDXGIDevice1> pacing;
+		if (m_dev.try_query_to(&pacing) && SUCCEEDED(pacing->SetMaximumFrameLatency(1)))
+			Console.WriteLn("D3D11: Low Latency enabled (maximum frame latency 1)");
+		else
+			Console.Warning("D3D11: Could not change maximum frame latency");
+	}
 
 	BOOL allow_tearing_supported = false;
 	hr = m_dxgi_factory->CheckFeatureSupport(

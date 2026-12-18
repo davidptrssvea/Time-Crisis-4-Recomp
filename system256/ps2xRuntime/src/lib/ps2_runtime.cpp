@@ -646,6 +646,20 @@ static ps2x::iop::ArcadeGun vpn3Gun(vpn3::Aim aim, bool fire, bool start)
     return {buttons, aim.on_screen ? aim.camera_x : uint16_t{0xFFFF}, aim.on_screen ? aim.camera_y : uint16_t{0xFFFF}};
 }
 
+static std::atomic<uint64_t> tc4LatestGun{0};
+static bool tc4LowLatency() {
+    static const bool enabled=vpn3::setting("TC4_LOW_LATENCY",0,0,1)!=0;
+    return enabled;
+}
+static void tc4PublishGun(const ps2x::iop::ArcadeGun& gun) {
+    if(tc4LowLatency())
+        tc4LatestGun.store((1ull<<63)|(uint64_t(gun.buttons)<<32)|(uint64_t(gun.x)<<16)|gun.y);
+}
+static void tc4SampleGun(const uint8_t* ram) {
+    static tc4::LateGun gun;
+    if(tc4LowLatency())gun.sample(const_cast<unsigned char*>(ram),tc4LatestGun.load(),tc4Playing.load());
+}
+
 static ps2x::iop::ArcadeGun tc4Gun(const vpn3::Aim &aim, bool fire, bool start, bool pedal)
 {
     constexpr auto trigger = 0x0008u;
@@ -4331,8 +4345,10 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
             const char *tick = std::getenv("VPN3_HIDDEN_PROBE") ? std::getenv("TC4_TEST_COIN_TICK") : nullptr;
             return tick ? std::strtoull(tick, nullptr, 10) : 0ull;
         }();
-        if (coinTick == 0u)
+        if (coinTick == 0u) {
+            tc4SampleGun(rdram);
             return;
+        }
         static const uint64_t matrixFrame = []
         {
             const char *tick = std::getenv("TC4_TEST_CAPTURE_GIF");
@@ -4521,6 +4537,8 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
         if (tc4Service() && testCampaign)
             gun.buttons = tc4ServiceKeys(false, frame >= 1550 && frame < 1560,
                                          frame >= 1900 && frame < 1910);
+        tc4PublishGun(gun);
+        tc4SampleGun(rdram);
         m_iopSubsystem->setArcadeControls({gun}, coins);
         return;
     }
@@ -5142,6 +5160,7 @@ void PS2Runtime::run()
             if(peerState && !pauseMenu){
                 if(!waiting){
                     waiting=true;
+                    tc4LatestGun.store(0);
                     m_iopSubsystem->setArcadeControls({},0);
                     triggers={};tc4Shoot={};startUntil={};
                     spu2AudioSetPaused(true);
@@ -5248,6 +5267,7 @@ void PS2Runtime::run()
                 triggers = {};
                 tc4Shoot = {};
                 startUntil = {};
+                tc4LatestGun.store(0);
                 m_iopSubsystem->setArcadeControls({}, 0);
                 spu2AudioSetPaused(true);
                 m_eeScheduler->setPaused(true);
@@ -5780,6 +5800,7 @@ void PS2Runtime::run()
             }
             if (practiceChapter && s_vpn3PracticeStart.load(std::memory_order_relaxed))
                 guns[0].buttons |= VPN3_START;
+            if(tc4Cabinet)tc4PublishGun(guns[0]);
             m_iopSubsystem->setArcadeControls(guns, coins);
             const auto &aim = aims[0];
             const bool showSight = focused && aim.on_screen;
@@ -5802,7 +5823,14 @@ void PS2Runtime::run()
             m_debugUiDrawCallback(*this, m_debugUiUserData);
         }
         if (gpuPresentation)
-            WaitTime(1.0 / 120.0);
+        {
+#if defined(_WIN32) && defined(PS2X_HAVE_KZGS)
+            if (tc4LowLatency() && arcadePlay && !hiddenProbe)
+                vpn3::waitForCabinetInput();
+            else
+#endif
+                WaitTime(1.0 / 120.0);
+        }
         else
             EndDrawing();
 
