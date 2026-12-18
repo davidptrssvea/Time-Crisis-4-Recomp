@@ -34,14 +34,14 @@ def test_profiles(root):
             play.save_choices(prefs, {'game_language': 'ja'})
             settings = home / play.SETTINGS
             saved = settings.read_bytes()
-            play.save_choices(settings, {'vsync': '0', 'af': '4', 'aa': '0', 'hd_ui': '1', 'dump_hud': '1'})
+            play.save_choices(settings, {'vsync': '0', 'af': '4', 'aa': '0', 'hd_ui': '1', 'dump_hud': '1', 'dump_all_hud': '1'})
             before = settings.read_bytes()
             _, env = launch()
             assert 'TC4_UPDATE_NOTICE' not in env
             assert env['TC4_GAME_LANGUAGE'] == 'ja'
             assert (env['VPN3_VSYNC'], env['VPN3_AA'], env['VPN3_AF']) == ('0', 'off', '4')
             assert env['VPN3_HD_UI'] == '1'
-            assert env['VPN3_DUMP_HUD'] == '1'
+            assert env['VPN3_DUMP_HUD'] == env['VPN3_DUMP_ALL_HUD'] == '1'
             assert settings.read_bytes() == before
             play.apply_display(home, env, {"resolution": "6x"})
             for value, expected in [("0", "0"), ("35", "35"), ("100", "100"), ("101", "0"), ("-1", "0")]:

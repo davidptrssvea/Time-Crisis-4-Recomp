@@ -360,6 +360,9 @@ namespace
         ImGui::Checkbox("Dump HUD textures", &settings.dumpHud);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Save original HUD sheets as PNGs in system256/hd-ui/dumps. Existing files are kept.");
+        ImGui::Checkbox("Dump all HUD textures", &settings.dumpAllHud);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Includes normal dumps and additional 2D textures for this cabinet. Enable before loading a stage. May create many PNGs.");
 	}
 
 	void DrawSightSettings(KzgsPauseSettings& settings, int seat)

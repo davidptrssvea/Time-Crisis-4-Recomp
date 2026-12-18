@@ -54,7 +54,13 @@ The game starts with the original UI. When enabled in Display, HD UI scales reco
 3. Edit a copy in an image editor. Keep the eight-digit filename (for example `81ceb9b3.png`), sprite layout, aspect ratio and transparency. You can scale both dimensions together up to 4096 pixels per side. The original alpha bytes are preserved, so some graphics can look translucent in an editor.
 4. Save the edited PNG directly in `system256/hd-ui`, enable **HD UI** and restart the game to reload the files. To undo an override, move it out of that folder and restart.
 
-The exporter covers the 45 identified HUD sheets listed in `system256/royale/tc4_ui_ids.inl`. Streamed subtitles, 3D textures and the separate Solo portrait are excluded. Both local players can share the same dump folder.
+**Dump HUD textures** covers the 45 identified sheets in `system256/royale/tc4_ui_ids.inl`. Both local players can share the same dump folder. Shared sheets use the same filename.
+
+**Dump all HUD textures** includes those sheets and discovers extra 2D textures, including P2 variants. Enable it under **Esc > Display** before entering a stage. Each cabinet saves its own setting. For P2, use **Solo > Play as P2** or enable the option in the second local window. Restart the session to capture textures already loaded before you enabled it. Turn both dump options off when finished.
+
+Extra files use `hash-widthxheight.png`, for example `a8c08811-128x128.png` for the red P2 arrow. Keep the entire filename when placing your edited PNG in `system256/hd-ui`. Enable **HD UI** and restart. You can turn dumping off while using replacements.
+
+Discovery looks for complete RGBA uploads with each dimension between 8 and 1024 pixels that are drawn with fixed texture coordinates and no palette. It can include subtitles or other 2D graphics and generate many files. Partial updates, indexed draws and the separate Solo portrait are outside its scope. The staging buffer is limited to 64 MiB per cabinet and can skip uploads when full.
 
 For each sheet, the loader tries `<hash>.png`, then `<hash>.rgba` (tightly packed straight RGBA8 at five times both original dimensions), then local upscaling. The optional portrait accepts a square `solo.png` or the existing 1254 x 1254 `solo.rgba` in the same folder. The older `system256/arcade-safe-r12/solo.rgba` path still works. Keep local artwork and dumps out of source, installer and update archives.
 

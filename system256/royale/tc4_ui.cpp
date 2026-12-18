@@ -16,6 +16,7 @@
 #include <memory>
 #include <native/deps/kzgs-deps/deps/include/png.h>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace tc4ui {
 using Microsoft::WRL::ComPtr;
@@ -34,6 +35,27 @@ static Sheet sheets[]={
 };
 // Both the upload callback and the resource binding run on the GS thread.
 static std::unordered_map<const void*,Sheet*> bindings;
+
+// Unknown uploads are only candidates. Confirm a fixed-UV draw before
+// exporting or replacing one, and never apply the automatic HUD scaler.
+using Id = uint64_t;
+static Id sheetId(uint32_t hash,int w,int h) {
+    return (Id(hash)<<32) | (Id(w)<<16) | Id(h);
+}
+static std::unordered_map<Id,Sheet> overrides;
+static std::unordered_map<const void*,Sheet> candidates;
+static std::unordered_set<Id> captured;
+static std::vector<Sheet> queue;
+static size_t stagedBytes=0;
+static constexpr size_t stagingLimit=64*1024*1024;
+static bool warned=false;
+static void forgetCandidate(const void* key) {
+    auto entry=candidates.find(key);
+    if(entry!=candidates.end()){
+        stagedBytes-=entry->second.original.size();
+        candidates.erase(entry);
+    }
+}
 // Subtitles are streamed as white glyphs in the alpha channel. Small
 // indexed labels also vary by scene and language. Defer reconstruction
 // until a fixed-UV draw actually uses the texture. Never replace a partial
@@ -53,6 +75,7 @@ static size_t recentBytes=0;
 static unsigned cacheHits=0, cacheBuilds=0;
 void invalidate(const void* key) {
     bindings.erase(key);
+    if(!candidates.empty())forgetCandidate(key);
     auto it=labels.find(key);
     if(it!=labels.end()){
         budget-=size_t(it->second.w)*it->second.h*4*26;
@@ -164,11 +187,14 @@ static ID3D11ShaderResourceView* drawLabel(const void* key,ID3D11Device* device)
 
 void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const void* src,int pitch) {
     invalidate(key);
-    if(w<64 || h<16 || w>512 || h>128 || !src || pitch<w*4) return;
+    if(w<8 || h<8 || w>1024 || h>1024 || !src || pitch<w*4) return;
     if(x||y||right!=w||bottom!=h) return;
     const auto* pixels=static_cast<const unsigned char*>(src);
+    const bool standardSize=w>=64 && h>=16 && w<=512 && h<=128;
+    const bool discover=dumpAllHud.load(std::memory_order_relaxed);
+    if(!standardSize && !discover && overrides.empty())return;
     uint32_t sample=0;
-    memcpy(&sample,pixels+pitch*9+4*9,4);
+    if(standardSize)memcpy(&sample,pixels+pitch*9+4*9,4);
     for(auto& sheet:sheets) {
         if(w!=sheet.width || h!=sheet.height || sample!=sheet.sample) continue;
         uint32_t hash=2166136261u;
@@ -187,7 +213,29 @@ void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const
         }
         break;
     }
-    rememberLabel(key,w,h,pixels,pitch);
+    if(discover || !overrides.empty()){
+        uint32_t hash=2166136261u;
+        for(int row=0;row<h;++row)
+            for(int j=0;j<w*4;++j)hash=(hash^pixels[row*pitch+j])*16777619u;
+        const auto id=sheetId(hash,w,h);
+        auto replacement=overrides.find(id);
+        if(replacement!=overrides.end())bindings[key]=&replacement->second;
+        if(discover && !captured.contains(id)){
+            const size_t bytes=size_t(w)*h*4;
+            if(stagedBytes+bytes<=stagingLimit){
+                auto& sheet=candidates[key];
+                sheet.hash=hash; sheet.width=w; sheet.height=h;
+                sheet.original.resize(bytes);
+                for(int row=0;row<h;++row)
+                    memcpy(sheet.original.data()+row*w*4,pixels+row*pitch,4*w);
+                stagedBytes+=bytes;
+            }else if(!warned){
+                warned=true;
+                fprintf(stderr,"[TC4 HUD] staging limit reached, skipping extra uploads\n");
+            }
+        }
+    }
+    if(standardSize)rememberLabel(key,w,h,pixels,pitch);
 }
 static std::filesystem::path hudFolder() {
     wchar_t file[MAX_PATH];
@@ -227,11 +275,17 @@ bool readPng(const std::filesystem::path& path, unsigned& w, unsigned& h,
     return true;
 }
 
-static bool load(Sheet& sheet,ID3D11Device* device) {
-    auto path=hudFolder()/sheetPath(sheet.hash);
+static std::filesystem::path extraPath(const Sheet& sheet){
+    char name[48];
+    snprintf(name,sizeof(name),"%08x-%dx%d.png",sheet.hash,sheet.width,sheet.height);
+    return name;
+}
+static bool load(Sheet& sheet,ID3D11Device* device,bool extra=false) {
+    auto path=hudFolder()/(extra?extraPath(sheet):sheetPath(sheet.hash));
     UINT w=sheet.width,h=sheet.height;
     std::vector<unsigned char> data;
     if(!readPng(path,w,h,data)){
+        if(extra)return false;
         w*=5; h*=5;
         std::ifstream input(path.replace_extension(".rgba"),std::ios::binary|std::ios::ate);
         if(!input || input.tellg()!=std::streamoff(w*h*4))return false;
@@ -250,10 +304,10 @@ static bool load(Sheet& sheet,ID3D11Device* device) {
 // One background batch at a time. Originals stay alive until release()
 // joins the last batch. The render thread never waits for disk during play.
 static std::future<void> writer;
-static void exportSheet(const Sheet& sheet) {
+static void exportSheet(const Sheet& sheet,bool extra=false) {
     auto dir=hudFolder()/"dumps";
     std::filesystem::create_directories(dir);
-    auto path=dir/sheetPath(sheet.hash);
+    auto path=dir/(extra?extraPath(sheet):sheetPath(sheet.hash));
     if(std::filesystem::exists(path))return;
     auto tmp=path;
     tmp+=L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
@@ -276,9 +330,14 @@ static void exportPending(){
     std::vector<Sheet*> pending;
     for(auto& sheet:sheets)
         if(!sheet.exported && !sheet.original.empty())pending.push_back(&sheet);
-    if(pending.empty())return;
+    if(pending.empty() && queue.empty())return;
+    for(const auto& sheet:queue)stagedBytes-=sheet.original.size();
     try {
-        writer=std::async(std::launch::async,[pending]{
+        writer=std::async(std::launch::async,[pending,extra=std::move(queue)]{
+            for(const auto& sheet:extra){
+                try { exportSheet(sheet,true); }
+                catch(const std::exception& e){fprintf(stderr,"[TC4 HUD] %08x: %s\n",sheet.hash,e.what());}
+            }
             for(auto* sheet:pending){
                 try { exportSheet(*sheet); }
                 catch(const std::exception& e){fprintf(stderr,"[TC4 HUD] %08x: %s\n",sheet->hash,e.what());}
@@ -288,15 +347,30 @@ static void exportPending(){
     } catch(const std::exception& e){
         fprintf(stderr,"[TC4 HUD] %s\n",e.what());
         dumpHud.store(false);
+        dumpAllHud.store(false);
     }
 }
 // Read the pack during startup or the paused frame on a live change.
 // Never perform file I/O in the GS draw callback.
 static bool prepared=false;
 void prepare(ID3D11Device* device) {
-    if(dumpHud.load(std::memory_order_relaxed))exportPending();
+    if(dumpHud.load(std::memory_order_relaxed) || dumpAllHud.load(std::memory_order_relaxed) || !queue.empty())exportPending();
     if(prepared || !enabled.load(std::memory_order_relaxed)) return;
     prepared=true;
+    try {
+        const auto folder=hudFolder();
+        if(std::filesystem::exists(folder)){
+            for(const auto& file:std::filesystem::directory_iterator(folder)){
+                const auto name=file.path().filename().wstring();
+                Sheet sheet{};
+                if(swscanf_s(name.c_str(),L"%8x-%4dx%4d",&sheet.hash,&sheet.width,&sheet.height)!=3 ||
+                   sheet.width<8 || sheet.height<8 || sheet.width>1024 || sheet.height>1024 ||
+                   extraPath(sheet)!=file.path().filename() || !file.is_regular_file())continue;
+                if(load(sheet,device,true))
+                    overrides.emplace(sheetId(sheet.hash,sheet.width,sheet.height),std::move(sheet));
+            }
+        }
+    } catch(const std::exception& e){fprintf(stderr,"[TC4 HUD] overrides: %s\n",e.what());}
     unsigned count=0;
     for(auto& sheet:sheets) {
         try {
@@ -310,7 +384,18 @@ void prepare(ID3D11Device* device) {
     fprintf(stderr,"[TC4 HUD] prepared %u/%zu sheets before draw\n",count,std::size(sheets));
 }
 ID3D11ShaderResourceView* lookup(const void* key,ID3D11Device* device,bool fixedUV) {
-    if(!fixedUV || !prepared || !enabled.load(std::memory_order_relaxed)) return nullptr;
+    if(!fixedUV)return nullptr;
+    if(!candidates.empty() && dumpAllHud.load(std::memory_order_relaxed)){
+        auto entry=candidates.find(key);
+        if(entry!=candidates.end()){
+            auto& sheet=entry->second;
+            if(captured.insert(sheetId(sheet.hash,sheet.width,sheet.height)).second){
+                queue.push_back(std::move(sheet));
+                candidates.erase(entry);
+            }else forgetCandidate(key);
+        }
+    }
+    if(!prepared || !enabled.load(std::memory_order_relaxed)) return nullptr;
     auto it=bindings.find(key);
     if(it==bindings.end())return drawLabel(key,device);
     auto& sheet=*it->second;
@@ -328,6 +413,12 @@ ID3D11ShaderResourceView* lookup(const void* key,ID3D11Device* device,bool fixed
 }
 void release(){
     if(writer.valid())writer.get();
+    if(!queue.empty() || dumpHud.load() || dumpAllHud.load()){
+        exportPending();
+        if(writer.valid())writer.get();
+    }
+    candidates.clear(); captured.clear(); overrides.clear(); queue.clear();
+    stagedBytes=0; warned=false;
     prepared=false;
     bindings.clear();labels.clear();budget=0;
     recent.clear();recentBytes=0;

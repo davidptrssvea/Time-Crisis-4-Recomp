@@ -182,6 +182,7 @@ namespace
         lastMode = vpn3::RawRelative;
 #endif
         settings.playerMode = vpn3::setting("VPN3_PLAYER_MODE", vpn3::Automatic, vpn3::Automatic, lastMode);
+        settings.dumpAllHud = vpn3::setting("VPN3_DUMP_ALL_HUD", 0, 0, 1) != 0;
         settings.dumpHud = vpn3::setting("VPN3_DUMP_HUD", 0, 0, 1) != 0;
         settings.hdUI = vpn3::setting("VPN3_HD_UI", 0, 0, 1) != 0;
         settings.windowMode = tc4WindowMode();
@@ -319,6 +320,7 @@ namespace
         tc4::voicePercent.store(settings.voice, std::memory_order_relaxed);
         tc4ui::enabled.store(settings.hdUI);
         tc4ui::dumpHud.store(settings.dumpHud);
+        tc4ui::dumpAllHud.store(settings.dumpAllHud);
         tc4::guideFocus.store(settings.guideFocus, std::memory_order_relaxed);
         spu2AudioSetMasterVolume(settings.master);
         ps2x::iop::detail::setVpn3EffectsVolume(settings.effects);
@@ -343,6 +345,7 @@ namespace
             << "window_mode=" << settings.windowMode << '\n'
             << "arcade_safe=" << settings.arcadeSafe << '\n'
             << "sharpness=" << settings.sharpness << '\n'
+            << "dump_all_hud=" << settings.dumpAllHud << '\n'
             << "dump_hud=" << settings.dumpHud << '\n'
             << "hd_ui=" << settings.hdUI << '\n'
             << "guide_focus=" << settings.guideFocus << '\n'
@@ -4840,6 +4843,7 @@ void PS2Runtime::run()
         tc4::voicePercent.store(pauseSettings.voice);
         tc4ui::enabled.store(pauseSettings.hdUI);
         tc4ui::dumpHud.store(pauseSettings.dumpHud);
+        tc4ui::dumpAllHud.store(pauseSettings.dumpAllHud);
         tc4wide::requested.store(pauseSettings.arcadeSafe != 0);
         tc4::guideFocus.store(pauseSettings.guideFocus);
         if (hiddenProbe && std::getenv("TC4_TEST_SETTINGS_DUMP"))

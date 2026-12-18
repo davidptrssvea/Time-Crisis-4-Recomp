@@ -7,6 +7,7 @@ struct ID3D11ShaderResourceView;
 namespace tc4ui {
     inline std::atomic<bool> enabled{false};
     inline std::atomic<bool> dumpHud{false};
+    inline std::atomic<bool> dumpAllHud{false};
     bool readPng(const std::filesystem::path&, unsigned& width, unsigned& height, std::vector<unsigned char>& pixels);
     void invalidate(const void* key);
     void uploaded(const void* key,int w,int h,int x,int y,int right,int bottom,const void* src,int pitch);
