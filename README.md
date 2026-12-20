@@ -126,6 +126,10 @@ With **Free Play** enabled, press the pedal on its own at the title screen, then
 
 **Open Test Menu** starts the original cabinet diagnostics in a separate Solo session. Use **↑ / ↓** to select and **Enter** to confirm. Press **Esc → Quit Game** to return to the launcher. Cabinet changes here are temporary. Use the launcher for saved settings. The original board checks may report a missing link or battery on PC. Physical cabinet diagnostics are not fully emulated.
 
+## Support the project
+
+Enjoying Time Crisis 4? If you'd like to help me keep testing dual-screen setups and fine-tuning light gun support, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
+
 ## Installation
 
 Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder with at least **5 GB free**. You don't need a separate Python installation or compiler.
