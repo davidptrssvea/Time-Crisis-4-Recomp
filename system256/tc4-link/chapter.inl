@@ -72,7 +72,9 @@ extern "C" __declspec(dllexport) int tc4chapter(unsigned char *ram,unsigned fram
     }
     if(c<0x100000 || c>0x4000000-0x2280 || read(c+0x21f0)!=0x282470)return 0;
     const unsigned stage=read(c+0x2260),area=read(c+0x2264),phase=read(c+0x2268);
-    if(stage<1 || stage>3 || area<1 || area>3 || !(phase==1 || (stage==3 && area==3 && phase==2)))return 0;
+    static const bool solo=std::getenv("TC4_LINK_ID")==nullptr;
+    const bool intro=solo && stage==1 && area==0 && phase<=1 && read(c+0x2278)<=4;
+    if(!intro && (stage<1 || stage>3 || area<1 || area>3 || !(phase==1 || (stage==3 && area==3 && phase==2))))return 0;
     const unsigned current=phase==2?10:(stage-1)*3+area;
     auto campaign=[&](unsigned p){
         return read(p+8)==0x57db58 && read(p+12)==0x42ad7c &&
@@ -120,7 +122,15 @@ extern "C" __declspec(dllexport) int tc4chapter(unsigned char *ram,unsigned fram
         }
     }
     // Only at the gameplay wait, never in the movie, score or load handlers.
-    if(!session.available || read(t+16)!=0x42beac || read(t+36)!=0x42beac ||
+    if(!session.available)return 0;
+    // Area zero has no entry in chapters[]. -2 queues the selection while
+    // loading, -1 identifies a playable prologue without a restart button.
+    if(intro){
+        if(session.changing)return 0;
+        if(phase!=1 || read(c+0x2278)!=4 || read(t+16)!=0x42beac || read(t+36)!=0x42beac ||
+           read(t+48)!=0x42bd4c || read(t+44)!=0x42b0d4)return -2;
+        if(request<1 || request>10)return -1;
+    }else if(read(t+16)!=0x42beac || read(t+36)!=0x42beac ||
        read(t+48)!=0x42bd4c || read(t+44)!=(current==10?0x42b7b0:chapters[current-1].end+28))return 0;
     if(session.changing){
         if(current!=session.changing || read(c+0x2278)!=chapters[current-1].part+1)return 0;

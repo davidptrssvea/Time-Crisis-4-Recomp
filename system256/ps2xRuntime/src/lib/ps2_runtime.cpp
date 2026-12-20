@@ -22,6 +22,11 @@ static std::atomic<bool> tc4NextWeapon{false};
 extern "C" __declspec(dllimport) int tc4paused(int);
 extern "C" __declspec(dllimport) int tc4chapter(unsigned char*,unsigned,int);
 static std::atomic<int> chapterRequest{0}, chapterStatus{0};
+// Publish the curtain before either cabinet releases the paused guest.
+// Only the EE thread can confirm the destination (including a restart).
+static std::atomic<int> chapterCurtain{0};
+static std::atomic<bool> chapterSettled{false};
+int tc4LoadingChapter() { return chapterCurtain.load(); }
 static std::atomic<bool> tc4Practice{false}, tc4PracticeAmmo{false};
 extern "C" __declspec(dllimport) int tc4link(unsigned char*,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned*);
 #include "ThreadNaming.h"
@@ -4272,8 +4277,20 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
         tc4SetResultsAudio(showingResults);
         tc4_street_textures::setStreetScene(stage == std::array<uint32_t, 3>{1, 3, 1});
         if (rdram) {
-            const auto current=tc4chapter(const_cast<unsigned char*>(rdram),unsigned(frame),chapterRequest.exchange(0));
+            const int requested = chapterRequest.exchange(0);
+            const auto current=tc4chapter(const_cast<unsigned char*>(rdram),unsigned(frame),
+                                          chapterCurtain.load() ? requested : 0);
+            // During the solo intro the menu can queue a destination, but
+            // the guest may only switch once its play command is waiting.
+            if (current == -2 && requested && chapterCurtain.load() == requested)
+                chapterRequest.store(requested);
             chapterStatus.store(current);
+            static unsigned stableFrames = 0;
+            const int target = chapterCurtain.load();
+            if (!target || current != target)
+                stableFrames = 0;
+            else if (++stableFrames == 12)
+                chapterSettled.store(true);
             const bool playing=validCampaign && readVpn3Word(rdram,campaignState+0x21f0)==0x282470 &&
                 tc4::playable(stage[0],stage[1],stage[2],sectionId) && !showingResults;
             tc4Playing.store(playing);
@@ -4971,8 +4988,22 @@ void PS2Runtime::run()
                              pauseSettings.sightSize[0], pauseSettings.sightThickness[0]);
 #endif
     auto nextProbeTrace = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    std::chrono::steady_clock::time_point chapterDeadline{};
+    auto loadChapter = [&](int choice) {
+        chapterSettled.store(false);
+        chapterDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        chapterCurtain.store(choice);
+        chapterRequest.store(choice);
+    };
     while (!isStopRequested() && !gameThreadFinished.load(std::memory_order_acquire))
     {
+        if (chapterCurtain.load() && (chapterSettled.load() || std::chrono::steady_clock::now() >= chapterDeadline))
+        {
+            std::fprintf(stderr, "[transition] chapter %d %s at frame %llu\n", chapterCurtain.load(),
+                         chapterSettled.load() ? "ready" : "timeout", (unsigned long long)m_memory.gs().vsyncTick.load());
+            chapterCurtain.store(0);
+            spu2AudioSetPaused(false);
+        }
         if (hiddenProbe && std::chrono::steady_clock::now() >= nextProbeTrace)
         {
             nextProbeTrace = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -5189,7 +5220,7 @@ void PS2Runtime::run()
                 }
             }else if(waiting){
                 if(peerChapter && canFollow && peerState==0){
-                    chapterRequest.store(peerChapter);
+                    loadChapter(peerChapter);
                     // Acknowledge release while still stopped, before the next game tick.
                     tc4paused(0);
                 }
@@ -5201,7 +5232,7 @@ void PS2Runtime::run()
                     kzgsSetArcadeCrosshair(0);
                     kzgsDismissPauseMenu();
                 }
-                spu2AudioSetPaused(false);
+                if (!chapterCurtain.load()) spu2AudioSetPaused(false);
                 m_eeScheduler->setPaused(false);
                 std::fprintf(stderr,"[Link] peer resumed\n");
             }
@@ -5248,7 +5279,7 @@ void PS2Runtime::run()
             if(releaseTestPause && !(autoPad && padAction(vpn3::PadPause,false)) &&
                !(dedicatedPad && (device.held&16u)))releaseTestPause=false;
             const bool testOpen = pauseTestTick && !pauseTestStarted && frame >= pauseTestTick;
-            if (!pauseMenu && (escape || testOpen))
+            if (!pauseMenu && !chapterCurtain.load() && (escape || testOpen))
             {
                 pauseMenu = true;
                 pauseTestStarted |= testOpen;
@@ -5306,16 +5337,16 @@ void PS2Runtime::run()
                     pauseState.practiceReady=!chapterLink && tc4Playing.load();
                     pauseState.outputStatus=vpn3::outputStatus.load();
                     pauseState.chapterPeer=chapterLink && pauseSettings.secondCabinet;
-                    pauseState.chapterReady=pauseState.currentChapter>0 && !pauseState.chapterPeer &&
+                    pauseState.chapterReady=pauseState.currentChapter!=0 && !pauseState.chapterPeer &&
                         (!chapterLink || peerState==4);
                     if(!pauseMenuPresented){
                         pauseState.practiceLives=!chapterLink && (tc4Practice.load() ||
                             (hiddenProbe && pauseTestTick && pauseState.practiceReady && std::getenv("TC4_TEST_PRACTICE")));
                         pauseState.practiceAmmo=!chapterLink && (tc4PracticeAmmo.load() ||
                             (hiddenProbe && pauseTestTick && pauseState.practiceReady && std::getenv("TC4_TEST_AMMO")));
-                        pauseState.selectedChapter=pauseState.currentChapter;
-                        if(pauseTestTick && pauseState.currentChapter>0)
-                            pauseState.selectedChapter=vpn3::setting("TC4_TEST_CHAPTER_TAB",pauseState.currentChapter,1,10);
+                        pauseState.selectedChapter=std::max(1,pauseState.currentChapter);
+                        if(pauseTestTick && pauseState.chapterReady)
+                            pauseState.selectedChapter=vpn3::setting("TC4_TEST_CHAPTER_TAB",pauseState.selectedChapter,1,10);
                     }
                     auto input = vpn3PauseInput(!pauseMenuPresented, pauseState.binding != vpn3::ControlCount,
                                                escape, rawPresses, pads);
@@ -5377,7 +5408,7 @@ void PS2Runtime::run()
                             if(!accepted)tc4paused(1);
                         }
                         if(accepted){
-                            chapterRequest.store(choice);
+                            loadChapter(choice);
                             resume=true;
                         }
                     }
@@ -5562,7 +5593,7 @@ void PS2Runtime::run()
                             WaitTime(.001);
                         }
                     }
-                    spu2AudioSetPaused(false);
+                    if (!chapterCurtain.load()) spu2AudioSetPaused(false);
                     m_eeScheduler->setPaused(false);
                     pauseMenu = false;
                     std::fprintf(stderr, "[VPN3 PAUSE] resumed\n");

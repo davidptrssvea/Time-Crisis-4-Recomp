@@ -804,11 +804,13 @@ namespace
     }
 
 
-	void DrawChapters(PauseFrame& frame, float scale)
+	constexpr const char* chapterNames[] = {"Terminal", "Chase", "Airport", "Cave", "Forest", "Laboratory",
+                                            "Convoy", "Hangar", "Silo", "Final Battle"};
+
+    void DrawChapters(PauseFrame& frame, float scale)
     {
         auto& menu = frame.menu;
-        const char* names[] = {"Terminal", "Chase", "Airport", "Cave", "Forest", "Laboratory",
-                               "Convoy", "Hangar", "Silo", "Final Battle"};
+        const auto& names = chapterNames;
         if (!menu.chapterLinked) {
             ImGui::BeginDisabled(!menu.practiceReady && !menu.practiceLives);
             ImGui::Checkbox("Infinite Lives", &menu.practiceLives);
@@ -821,7 +823,9 @@ namespace
         if (menu.chapterPeer)
             ImGui::TextDisabled("Player 1 selects the chapter for both players.");
         else if (!menu.chapterReady)
-            ImGui::TextDisabled("Chapter select is available during gameplay.");
+            ImGui::TextDisabled("Resume and wait for gameplay to begin before changing chapters.");
+        else if (menu.currentChapter < 0)
+            ImGui::Text("Playing   /   Stage 1   /   Prologue");
         else
             ImGui::Text("Playing   /   Stage %d   /   %s", std::min(3, (menu.currentChapter+2)/3),
                         names[menu.currentChapter-1]);
@@ -1321,8 +1325,38 @@ static void DrawCabinetText()
     }
 }
 
+extern int tc4LoadingChapter();
+
+static void DrawChapterLoading(int chapter)
+{
+    auto* dl = ImGui::GetForegroundDrawList();
+    const auto size = ImGui::GetIO().DisplaySize;
+    const float unit = std::min(size.x / 1280.f, size.y / 720.f);
+    const float x = size.x * .5f, y = size.y * .5f;
+    dl->AddRectFilled({0, 0}, size, IM_COL32(6, 12, 23, 255));
+    auto text = [&](const char* label, float offset, float height, ImU32 color) {
+        auto* font = ImGui::GetFont();
+        float width = font->CalcTextSizeA(height * unit, 100000.f, 0.f, label).x;
+        dl->AddText(font, height * unit, {x - width * .5f, y + offset * unit}, color, label);
+    };
+    char stage[48];
+    std::snprintf(stage, sizeof(stage), "STAGE  %02d    /    LOADING", std::min(3, (chapter + 2) / 3));
+    text(stage, -62, 18, IM_COL32(97, 203, 255, 255));
+    text(chapterNames[chapter - 1], -26, 46, IM_COL32(244, 249, 255, 255));
+    // Indeterminate activity, not an estimate of progress.
+    const float left = x - 116 * unit, top = y + 52 * unit;
+    const float pos = left + 92 * unit * (1.f - std::cos(float(ImGui::GetTime()) * 4.f));
+    dl->AddRectFilled({left, top}, {x + 116 * unit, top + 3 * unit}, IM_COL32(32, 54, 74, 255));
+    dl->AddRectFilled({pos, top}, {pos + 48 * unit, top + 3 * unit}, IM_COL32(97, 203, 255, 255));
+}
+
 void ImGuiManager::RenderOSD()
 {
+    if (const int chapter = tc4LoadingChapter())
+    {
+        DrawChapterLoading(chapter);
+        return;
+    }
 	if (s_pause_frame)
 	{
 		if(s_pause_frame->input.test)DrawInputTest(*s_pause_frame);

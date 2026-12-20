@@ -408,6 +408,9 @@ namespace
 
 void Spu2AudioOutput::submit(const int16_t *samples, size_t frames)
 {
+    // A chapter load runs the guest while host output is paused. Never
+    // feed transition samples into the tempo filter or the device queue.
+    if (g_spu2Paused.load(std::memory_order_acquire)) return;
     const int masterPercent = masterVolume().load(std::memory_order_relaxed);
     if (masterPercent != 100 && frames != 0u)
     {

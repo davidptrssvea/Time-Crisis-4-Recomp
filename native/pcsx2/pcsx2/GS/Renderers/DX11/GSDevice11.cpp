@@ -3286,7 +3286,12 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
      return;
  }
  static const bool mirroredMenu=std::getenv("TC4_SOLO_P2") || (std::getenv("TC4_LINK_SIDE") && *std::getenv("TC4_LINK_SIDE")=='2');
- if(!mirroredMenu && !tc4wide::replaying && tc4wide::requested.load() && !tc4wide::active.load() && config.tex && config.ps.fst){
+ // The Solo hover flash is a solid quad, separate from the textured rim.
+ // Transform both together so the white pass stays inside the card.
+ const bool soloFlash=!config.ps.fst && !config.tex && config.nverts==4 && config.verts &&
+     config.verts[0].RGBAQ.U32[0]==0x80ffffffu && config.drawarea.x==0 && tc4wide::menu();
+ if(!mirroredMenu && !tc4wide::replaying && tc4wide::requested.load() && !tc4wide::active.load() &&
+    ((config.tex && config.ps.fst) || soloFlash)){
      const auto it=safeKeys.find(config.tex);
      const unsigned key=it==safeKeys.end()?0u:it->second;
      if(key==0xfa04336au || key==0xfd4bca73u || key==0x4bc2e480u ||
@@ -3296,7 +3301,7 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
          GSHWDrawConfig draw=config;
          std::vector<GSVertex> local;
          const int scale=std::max(1,(int)std::lround((config.rt?config.rt:config.ds)->GetSize().x*config.cb_vs.vertex_scale.x*8.0));
-         tc4wide::menuDraw(draw,local,key,scale);
+         tc4wide::menuDraw(draw,local,key,scale,soloFlash);
          tc4solo::binding=key==0x5e8f0cbau && tc4wide::hasSolo.load() && tc4solo::portrait.Get() && !config.pal && config.tex->GetWidth()==512;
          ScopedGuard soloReset([](){tc4solo::binding=false;});
          tc4wide::replaying=true;

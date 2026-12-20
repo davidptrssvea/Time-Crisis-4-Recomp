@@ -181,9 +181,14 @@ bool continueMeter(GSHWDrawConfig& c,Submit submit){
  }
  return false;
 }
-static void menuDraw(GSHWDrawConfig& c, std::vector<GSVertex>& local, unsigned key, int scale){
+static void menuDraw(GSHWDrawConfig& c, std::vector<GSVertex>& local, unsigned key, int scale, bool soloFlash){
  const auto a=c.drawarea;
- if(!c.tex || !c.ps.fst || c.pal || c.scissor.z!=640*scale)return;
+ if(c.pal || c.scissor.z!=640*scale)return;
+ if(soloFlash){
+    // The raster bounds include up to one native pixel of padding at higher scales.
+    if(std::abs(a.z-200*scale)>scale || a.y<26*scale || a.y>28*scale ||
+       a.w<192*scale || a.w>195*scale)return;
+ }
  // Keep the animated background full width. Anchor the cards to opposite
  // edges and leave the top and bottom captions centred.
  const bool rail=key==0x56b8b047u && a.x==0 && a.z>=639*scale;
@@ -193,7 +198,7 @@ static void menuDraw(GSHWDrawConfig& c, std::vector<GSVertex>& local, unsigned k
  int off=header ? 80 : (solo ? 0 : 160);
  float sx=.75f;
  if(solo && tc4wide::hasSolo.load()){
-    if(key==0xfd4bca73u) sx=1.5f;             // orange frame and selection flash
+    if(soloFlash || key==0xfd4bca73u) sx=1.5f;             // orange frame and selection flash
     else if(key==0x5e8f0cbau) sx=.9375f;     // portrait
     // The Japanese caption sheet is shared by both cards. Adjust only
     // the left draw, keeping the longer label inside the orange frame.
@@ -201,6 +206,19 @@ static void menuDraw(GSHWDrawConfig& c, std::vector<GSVertex>& local, unsigned k
     else if(key==0xfbca9573u) off=130;
     else if(key==0x9c8dda0fu) off=141;       // SOLO PLAY caption
     else if(key==0x7fdf5121u) off=115;       // cooperative play note
+ }
+ // The left edge of the Link Play card uses two mirrored translucent
+ // quads. Their six-subpixel overlap darkens a strip at high resolution.
+ if(key==0x4bc2e480u && c.nverts==12 && c.verts){
+    const auto* p=c.verts;
+    if(p[2].V==7808 && p[4].V==p[2].V && p[2].XYZ.X==p[4].XYZ.X &&
+       p[3].XYZ.X==p[5].XYZ.X && p[2].XYZ.Y==p[3].XYZ.Y &&
+       p[4].XYZ.Y==p[5].XYZ.Y && p[2].XYZ.Y==p[4].XYZ.Y+6){
+        local.assign(p,p+c.nverts);
+        const auto join=(p[2].XYZ.Y+p[4].XYZ.Y)/2;
+        for(int i=2;i<=5;++i)local[i].XYZ.Y=join;
+        c.verts=local.data();
+    }
  }
  if(rail) {
     local.assign(c.verts,c.verts+c.nverts);
