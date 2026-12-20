@@ -117,6 +117,19 @@ class Launcher:
         self.make_button = button
         self.arcade_button = button(header, "Arcade settings", self.arcade_settings)
         self.arcade_button.pack(side="right")
+        def open_coffee():
+            try:
+                os.startfile("https://ko-fi.com/sveakungen")
+            except OSError:
+                from tkinter import messagebox
+                messagebox.showerror("Ko-fi", "Could not open Ko-fi in your browser.", parent=header)
+
+        coffee = tk.Button(header, text="\u2615  Buy me a coffee", command=open_coffee,
+                           font=("Segoe UI", 9), relief="flat", bd=0, cursor="hand2",
+                           fg="#cce6ff", bg="#1d3148", activebackground="#345479",
+                           activeforeground="white", padx=10, pady=4, highlightthickness=0)
+        coffee.bind("<Return>", lambda event: coffee.invoke())
+        coffee.pack(side="right", padx=(6, 8))
         row = tk.Frame(area, bg="#101928")
         row.pack(fill="x", pady=(0, 14))
         for i, (mode, name) in enumerate(
