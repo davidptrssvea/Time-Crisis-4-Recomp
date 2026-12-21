@@ -279,23 +279,23 @@ namespace
 		char readout[12];
 		std::snprintf(readout, sizeof(readout), "%d%%", volume);
 		auto* draw = ImGui::GetWindowDrawList();
-		draw->AddText(ImVec2(end.x - ImGui::CalcTextSize(readout).x, row.y), IM_COL32(94, 217, 255, 255), readout);
+		draw->AddText(ImVec2(end.x - ImGui::CalcTextSize(readout).x, row.y), IM_COL32(82, 218, 255, 255), readout);
 		draw->AddRectFilled(ImVec2(start.x + 2, y - 2 * scale), ImVec2(end.x - 2, y + 2 * scale),
-			IM_COL32(16, 43, 68, 255), scale);
+			IM_COL32(27, 57, 85, 255), scale);
 		draw->AddRect(ImVec2(start.x + 2, y - 2 * scale), ImVec2(end.x - 2, y + 2 * scale),
-			IM_COL32(53, 108, 147, 255), scale, scale);
+			IM_COL32(43, 94, 135, 255), scale, scale);
 
 		const ImVec2 top(x - capWidth * 0.5f, y - capHeight * 0.5f);
 		const ImVec2 bottom(x + capWidth * 0.5f, y + capHeight * 0.5f);
 		const bool highlighted = ImGui::IsItemHovered() || ImGui::IsItemActive() || ImGui::IsItemFocused();
-		const ImU32 face = highlighted ? IM_COL32(91, 227, 255, 255) : IM_COL32(27, 170, 223, 255);
-		const ImU32 shine = highlighted ? IM_COL32(217, 252, 255, 255) : IM_COL32(114, 232, 255, 255);
+		const ImU32 face = highlighted ? IM_COL32(165, 240, 255, 255) : IM_COL32(82, 218, 255, 255);
+		const ImU32 shine = highlighted ? IM_COL32(217, 252, 255, 255) : IM_COL32(163, 239, 255, 255);
 		draw->AddRectFilled(ImVec2(top.x, top.y + scale), ImVec2(bottom.x, bottom.y + scale),
 			IM_COL32(2, 18, 38, 255), scale);
 		draw->AddRectFilled(top, bottom, face, scale);
 		draw->AddLine(ImVec2(top.x + scale, top.y + scale), ImVec2(bottom.x - scale, top.y + scale), shine, scale);
 		draw->AddLine(ImVec2(top.x + scale, bottom.y - scale), ImVec2(bottom.x - scale, bottom.y - scale),
-			IM_COL32(10, 83, 132, 255), scale);
+			IM_COL32(15, 94, 143, 255), scale);
 		for (const float offset : {-4.0f, 0.0f, 4.0f})
 		{
 			const float gripX = x + offset * scale;
@@ -835,7 +835,7 @@ namespace
         const float left = ImGui::GetCursorPosX();
         for (int col=0; col<3; ++col) {
             if (col) ImGui::SameLine(left+col*(width+gap));
-            ImGui::TextColored(ImVec4(1,.66f,.69f,1), "STAGE %d", col+1);
+            ImGui::TextColored(ImVec4(.322f,.855f,1,1), "STAGE %d", col+1);
         }
         ImGui::BeginDisabled(!menu.chapterReady);
         for (int row=0; row<3; ++row) {
@@ -878,44 +878,44 @@ namespace
         style.FramePadding = ImVec2(8, 4);
         style.ItemSpacing = ImVec2(10, 5);
         style.WindowBorderSize = 1;
-        style.WindowRounding = 5;
-        style.FrameRounding = 3;
-        style.TabRounding = 3;
+        style.WindowRounding = 10;
+        style.FrameRounding = 6;
+        style.TabRounding = 6;
         style.GrabRounding = 2;
         style.ScaleAllSizes(scale);
         const auto color = [&](ImGuiCol slot, int r, int g, int b, int a=255) {
             style.Colors[slot] = ImGui::ColorConvertU32ToFloat4(IM_COL32(r,g,b,a));
         };
-        color(ImGuiCol_WindowBg, 6,17,34,245);
-        color(ImGuiCol_PopupBg, 10,26,47);
-        color(ImGuiCol_Border, 51,108,149);
-        color(ImGuiCol_Separator, 45,77,107);
-        color(ImGuiCol_Text, 241,248,255);
-        color(ImGuiCol_TextDisabled, 158,187,209);
-        color(ImGuiCol_FrameBg, 22,46,74);
-        color(ImGuiCol_FrameBgHovered, 26,74,112);
-        color(ImGuiCol_FrameBgActive, 18,94,142);
-        color(ImGuiCol_SliderGrab, 39,200,246);
-        color(ImGuiCol_SliderGrabActive, 165,245,255);
-        color(ImGuiCol_CheckMark, 58,228,255);
-        color(ImGuiCol_NavCursor, 99,228,255);
-        color(ImGuiCol_Button, 23,66,103);
-        color(ImGuiCol_ButtonHovered, 18,104,161);
-        color(ImGuiCol_ButtonActive, 8,82,135);
-        color(ImGuiCol_Tab, 18,43,69);
-        color(ImGuiCol_TabSelected, 8,100,154);
-        color(ImGuiCol_TabHovered, 18,126,185);
-        color(ImGuiCol_TabSelectedOverline, 62,224,255);
-        color(ImGuiCol_Header, 12,88,135);
-        color(ImGuiCol_HeaderHovered, 18,110,156);
-        color(ImGuiCol_HeaderActive, 13,125,179);
-        color(ImGuiCol_ScrollbarGrab, 41,101,146);
+        color(ImGuiCol_WindowBg, 6,19,34,250);
+        color(ImGuiCol_PopupBg, 16,41,65);
+        color(ImGuiCol_Border, 44,83,115);
+        color(ImGuiCol_Separator, 36,68,94);
+        color(ImGuiCol_Text, 254,253,250);
+        color(ImGuiCol_TextDisabled, 157,188,213);
+        color(ImGuiCol_FrameBg, 27,57,85);
+        color(ImGuiCol_FrameBgHovered, 26,76,111);
+        color(ImGuiCol_FrameBgActive, 18,77,112);
+        color(ImGuiCol_SliderGrab, 82,218,255);
+        color(ImGuiCol_SliderGrabActive, 171,240,255);
+        color(ImGuiCol_CheckMark, 82,218,255);
+        color(ImGuiCol_NavCursor, 82,218,255);
+        color(ImGuiCol_Button, 27,57,85);
+        color(ImGuiCol_ButtonHovered, 24,77,112);
+        color(ImGuiCol_ButtonActive, 18,98,133);
+        color(ImGuiCol_Tab, 16,41,65);
+        color(ImGuiCol_TabSelected, 18,77,112);
+        color(ImGuiCol_TabHovered, 23,66,103);
+        color(ImGuiCol_TabSelectedOverline, 82,218,255);
+        color(ImGuiCol_Header, 18,77,112);
+        color(ImGuiCol_HeaderHovered, 25,90,125);
+        color(ImGuiCol_HeaderActive, 24,106,144);
+        color(ImGuiCol_ScrollbarGrab, 38,83,115);
         const auto view = vpn3::lightgunFrame(static_cast<int>(viewport.x), static_cast<int>(viewport.y),
 			vpn3::lightgunBorderStrength());
 		ImGui::GetBackgroundDrawList()->AddRectFilled(
 			view.white ? ImVec2(static_cast<float>(view.x), static_cast<float>(view.y)) : ImVec2(0, 0),
 			view.white ? ImVec2(static_cast<float>(view.x + view.width), static_cast<float>(view.y + view.height)) : viewport,
-			IM_COL32(1, 10, 22, 77));
+			IM_COL32(6, 6, 16, 128));
 		ImGui::SetNextWindowPos(ImVec2(viewport.x * 0.5f, viewport.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(std::min(486 * scale, viewport.x - 12),
 			std::min(473 * scale, viewport.y - 12)));
@@ -927,17 +927,14 @@ namespace
 			auto* hud = ImGui::GetWindowDrawList();
             const auto corner = ImGui::GetWindowPos();
             const auto start = ImGui::GetCursorScreenPos();
-            const auto cyan = IM_COL32(59,221,255,255);
-            const auto red = IM_COL32(255,60,78,255);
-            hud->AddRectFilledMultiColor(ImVec2(corner.x+5*scale,corner.y),
-                ImVec2(corner.x+ImGui::GetWindowWidth()-5*scale,corner.y+2*scale),
-                cyan,IM_COL32(23,75,132,255),IM_COL32(23,75,132,255),cyan);
+            const ImU32 chevrons[] = {IM_COL32(0,118,237,255), IM_COL32(0,184,255,255), IM_COL32(82,218,255,255)};
             for (int j=0;j<3;j++) {
-                const float x=start.x+(j*7+6)*scale, y=start.y+3*scale;
-                hud->AddQuadFilled(ImVec2(x,y),ImVec2(x+4*scale,y),ImVec2(x-2*scale,y+19*scale),
-                    ImVec2(x-6*scale,y+19*scale),j==0 ? red : cyan);
+                const float x=start.x+j*8*scale, y=start.y+3*scale;
+                auto point=[&](float dx,float dy){return ImVec2(x+dx*scale,y+dy*scale);};
+                hud->AddQuadFilled(point(0,0),point(6,0),point(12,10),point(6,10),chevrons[j]);
+                hud->AddQuadFilled(point(6,10),point(12,10),point(6,20),point(0,20),chevrons[j]);
             }
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX()+31*scale);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX()+37*scale);
             ImGui::PushFont(s_pause_heading, 24 * scale);
 			if (frame.menu.practiceLives || frame.menu.practiceAmmo)
                 ImGui::TextUnformatted("Practice Mode");
@@ -1000,7 +997,7 @@ namespace
 						ImGui::TextWrapped(frame.menu.keyboardMap() ? "Choose a keyboard key." : "Choose a letter, number, function key, navigation key or mouse button.");
 				}
 			}
-			else if (ImGui::BeginTabBar("Pause settings"))
+			else if (ImGui::BeginTabBar("Pause settings", ImGuiTabBarFlags_DrawSelectedOverline))
 			{
 				const float itemWidth = 216 * scale;
 				if (ImGui::BeginTabItem("Audio"))
@@ -1051,10 +1048,13 @@ namespace
 			}
 			else if (!confirming && frame.menu.binding == vpn3::ControlCount)
 			{
-				ImGui::PushStyleColor(ImGuiCol_Button,IM_COL32(0,108,169,255));
+				ImGui::PushStyleColor(ImGuiCol_Button,IM_COL32(82,218,255,255));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered,IM_COL32(164,239,255,255));
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive,IM_COL32(0,182,237,255));
+                ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(6,19,34,255));
                 if (ImGui::Button("Resume Game", ImVec2(155 * scale, 33 * scale)))
 					frame.action = KzgsPauseAction::Resume;
-                ImGui::PopStyleColor();
+                ImGui::PopStyleColor(4);
 				if (frame.capture)
 					RememberButton(frame.capture->resumeX, frame.capture->resumeY);
 				ImGui::SameLine();
@@ -1341,13 +1341,13 @@ static void DrawChapterLoading(int chapter)
     };
     char stage[48];
     std::snprintf(stage, sizeof(stage), "STAGE  %02d    /    LOADING", std::min(3, (chapter + 2) / 3));
-    text(stage, -62, 18, IM_COL32(97, 203, 255, 255));
+    text(stage, -62, 18, IM_COL32(82, 218, 255, 255));
     text(chapterNames[chapter - 1], -26, 46, IM_COL32(244, 249, 255, 255));
     // Indeterminate activity, not an estimate of progress.
     const float left = x - 116 * unit, top = y + 52 * unit;
     const float pos = left + 92 * unit * (1.f - std::cos(float(ImGui::GetTime()) * 4.f));
-    dl->AddRectFilled({left, top}, {x + 116 * unit, top + 3 * unit}, IM_COL32(32, 54, 74, 255));
-    dl->AddRectFilled({pos, top}, {pos + 48 * unit, top + 3 * unit}, IM_COL32(97, 203, 255, 255));
+    dl->AddRectFilled({left, top}, {x + 116 * unit, top + 3 * unit}, IM_COL32(36, 68, 94, 255));
+    dl->AddRectFilled({pos, top}, {pos + 48 * unit, top + 3 * unit}, IM_COL32(82, 218, 255, 255));
 }
 
 void ImGuiManager::RenderOSD()

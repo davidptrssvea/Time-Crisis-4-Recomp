@@ -50,6 +50,11 @@ def build():
         for name in ['launcher','play','linknet','chapters']:
             p=st/'tc4-link'/(name+'.py')
             source=p.read_text(encoding='utf-8')
+            if name == 'launcher':
+                # Existing updaters accept only the original runtime filenames.
+                import base64
+                art = base64.b64encode((p.parent/'airport.png').read_bytes()).decode('ascii')
+                source = source.replace('AIRPORT_PNG = ""', 'AIRPORT_PNG = "' + art + '"', 1)
             compile(source,p.name,'exec')
             add(p,'app/system256/tc4-link/'+p.name,source.encode('utf-8'))
         for name in ['prepare.py','make_guest.py','files.json','translate.toml','tc4_native_file_routes.py','build_guest_audio_rpc.py','boot-seeds.txt']:

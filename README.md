@@ -130,13 +130,19 @@ With **Free Play** enabled, press the pedal on its own at the title screen, then
 
 Enjoying Time Crisis 4? If you'd like to help me keep testing dual-screen setups and fine-tuning light gun support, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
 
+## Arcade launcher
+
+Choose **Game mode** to set up solo, local co-op or LAN. Open **Settings** for chapter selection, controls and display options. Use **Play** to return to the start screen.
+
+The quick guide shows default bindings. During play, open the pause menu to check your controls and settings.
+
 ## Installation
 
 Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder with at least **5 GB free**. You don't need a separate Python installation or compiler.
 
 1. Put your original **TSF1-HA HDD CHD** and one **A49 card** in the same folder. Use a supported TSF1001 or TSF1002 `.ps2` card, or extract **`tsf1002-na-a.ic002`** (World) or **`tsf1001-na-a.ic002`** (Japan) directly. Keep the original `.ic002` filename. No PowerShell conversion is needed. The World `_spr.ic002` file is optional and cannot be used on its own.
-2. Add your System 256 BIOS (`r27v1602f.8g`) there or in a `bios` subfolder. You can also use **Choose BIOS** or supply a `sys256.zip` containing the same file.
-3. Run **Time-Crisis-4-Windows-Setup.exe**. Select the input folder and a different, empty destination. The first compilation can take several minutes.
+2. Add your System 256 BIOS (`r27v1602f.8g`) there or in a `bios` subfolder. Leave **System 256 BIOS** blank for automatic detection, or browse to or drop the BIOS file or a `sys256.zip` containing it into that field.
+3. Run **Time-Crisis-4-Windows-Setup.exe**. Browse to your dump folder or drop it into **Game files**. Choose a different, empty folder under **Install location** and click **Install**. The first compilation can take several minutes.
 4. Open **Time Crisis 4** from the Windows Start menu or run **Play Time Crisis 4.exe** in the installation folder. Setup adds the Start menu shortcut even if you skip the desktop shortcut. For a first run, choose **Solo** in the launcher and **Solo Play** in the game.
 
 | Default controls | Coin | Start | Aim | Shoot | Pedal |

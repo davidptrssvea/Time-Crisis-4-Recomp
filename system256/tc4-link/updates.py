@@ -120,10 +120,10 @@ class UpdateBar:
         self.installing = self.restart = self.checking = False
         self.offer = None
         self.results = queue.Queue()
-        bg = "#101928"
+        bg = "#061322"
         bar = tk.Frame(area, bg=bg)
         bar.pack(fill="x")
-        title = tk.Label(bar, text="TIME CRISIS 4", font=("Segoe UI", 10), bg=bg, fg="#64ceff")
+        title = tk.Label(bar, text="SOLO & LINK PLAY", font=("Segoe UI", 10), bg=bg, fg="#a1c3de")
         title.pack(side="left")
         if not (self.home / "TC4 Updates.exe").is_file():
             return
@@ -132,13 +132,13 @@ class UpdateBar:
             number(version)
         except (ValueError, OSError):
             return
-        title.configure(text="TIME CRISIS 4    /    v" + version)
+        title.configure(text="SOLO & LINK PLAY    /    v" + version)
         self.marker = self.home / "system256" / (".tc4-update-" + secrets.token_hex(12))
         play.UPDATE_NOTICE = "../" + self.marker.name
         atexit.register(remove_notice, self.marker)
         self.button = tk.Button(bar, command=self.click, relief="flat", bd=0, padx=9, pady=3,
                                 font=("Segoe UI", 10, "bold"), cursor="hand2", fg="white",
-                                activeforeground="white", activebackground="#3c5676")
+                                activeforeground="white", activebackground="#124d70")
         self.button.pack(side="right")
         self.refresh()
         self.root.after(100, lambda: self.start(False))
@@ -149,7 +149,7 @@ class UpdateBar:
         elif current:
             text, color = "Up to date   /   Check again", "#11634f"
         else:
-            text, color = "Check for updates", "#25344c"
+            text, color = "Check for updates", "#1b3955"
         self.button.configure(state="normal", bg=color, text=text)
 
     def click(self):

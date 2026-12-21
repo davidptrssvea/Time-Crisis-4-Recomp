@@ -4,7 +4,6 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Windows.Forms;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
@@ -16,106 +15,170 @@ using System.Runtime.InteropServices;
 
 sealed class Setup:Form {
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
- static Color navy=Color.FromArgb(7,18,35), cyan=Color.FromArgb(72,217,255), muted=Color.FromArgb(160,188,212),
-       field=Color.FromArgb(17,38,61), accent=Color.FromArgb(255,66,85), blue=Color.FromArgb(0,104,168);
- Image badge;
- TextBox source,destination;
- Button install,selectBios,logButton;
- Label status;
- CheckBox shortcut;
- Panel track,bar;
- string bios="",log="",game="";
- bool busy;
- float zoom;
- int S(int x){return (int)Math.Round(x*zoom);}
- Rectangle Box(int x,int y,int w,int h){return new Rectangle(S(x),S(y),S(w),S(h));}
- Font Face(float size,bool bold=false){return new Font("Segoe UI",size*zoom,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
- Label Caption(string text,int x,int y,int w,int h,int size,Color color,bool bold=false){
-  var l=new Label{Text=text,UseMnemonic=false,Bounds=Box(x,y,w,h),ForeColor=color,Font=Face(size,bold),BackColor=Color.Transparent,TextAlign=ContentAlignment.MiddleLeft};
-  Controls.Add(l);return l;
- }
- Button ActionButton(string text,int x,int y,int w,int h,Color bg,EventHandler click){
-  var b=new Button{Text=text,FlatStyle=FlatStyle.Flat,Bounds=Box(x,y,w,h),ForeColor=Color.White,Font=Face(14,true),BackColor=bg,Cursor=Cursors.Hand};
-  b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(17,117,174);
-  b.Click+=click;Controls.Add(b);return b;
- }
- TextBox PathBox(int y,string label){
-  var p=new Panel{Bounds=Box(34,y,422,42),BackColor=field};
-  var t=new TextBox{BorderStyle=BorderStyle.None,Font=Face(15),ForeColor=Color.White,BackColor=field,Bounds=Box(12,10,398,24),AccessibleName=label};
-  p.Controls.Add(t);Controls.Add(p);
-  ActionButton("Browse…",466,y,108,42,Color.FromArgb(28,66,101),delegate{
-   using(var d=new FolderBrowserDialog{Description=label,ShowNewFolderButton=t!=source,SelectedPath=Directory.Exists(t.Text)?t.Text:""}){
-    if(d.ShowDialog(this)==DialogResult.OK)t.Text=d.SelectedPath;
-   }
-  });
-  return t;
- }
- protected override void OnPaint(PaintEventArgs e){
-  base.OnPaint(e);
-  var g=e.Graphics;g.ScaleTransform(zoom,zoom);g.SmoothingMode=SmoothingMode.AntiAlias;
-  using(var b=new LinearGradientBrush(new Point(0,0),new Point(610,80),Color.FromArgb(11,42,76),navy))g.FillRectangle(b,0,0,610,108);
-  using(var c=new SolidBrush(cyan))g.FillRectangle(c,0,0,610,3);
-  var state=g.Save();g.SetClip(new Rectangle(0,0,610,108));
-  using(var p=new Pen(Color.FromArgb(20,66,103),1))for(int j=0;j<4;j++)g.DrawArc(p,449-j*10,-72-j*10,240+j*20,240+j*20,108,155);
-  g.Restore(state);g.DrawImage(badge,new Rectangle(32,23,66,66));
-  using(var f=new Font("Arial",30,FontStyle.Bold|FontStyle.Italic,GraphicsUnit.Pixel))g.DrawString("TIME CRISIS 4",f,Brushes.White,110,24);
-  using(var f=new Font("Segoe UI",12,FontStyle.Bold,GraphicsUnit.Pixel))using(var b=new SolidBrush(cyan))g.DrawString("W I N D O W S     /     S E T U P",f,b,114,64);
-  for(int j=0;j<3;j++)using(var p=new Pen(j==0?accent:cyan,5))g.DrawLine(p,539+11*j,68,547+11*j,43);
-  using(var p=new Pen(Color.FromArgb(37,67,96)))g.DrawLine(p,34,398,574,398);
- }
- Setup(){
-  using(var g=CreateGraphics())zoom=Math.Min(g.DpiX/96f,Math.Min((Screen.PrimaryScreen.WorkingArea.Height-60)/535f,(Screen.PrimaryScreen.WorkingArea.Width-30)/610f));
-  AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;StartPosition=FormStartPosition.CenterScreen;
-  FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;BackColor=navy;ForeColor=Color.White;
-  ClientSize=new Size(S(608),S(530));Text="Time Crisis 4  ·  Setup (64-bit)   /   v"+Updates.Build;
-  using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("emblem")){
-   Icon=new Icon(stream,32,32);
-   // The final ICO frame is the 256 px PNG. Decode it directly for high DPI.
-   stream.Position=0;
-   using(var reader=new BinaryReader(stream)){
-    stream.Position=4;
-    int count=reader.ReadUInt16();
-    stream.Position=6+16*(count-1)+8;
-    int size=reader.ReadInt32();stream.Position=reader.ReadUInt32();
-    using(var png=new MemoryStream(reader.ReadBytes(size)))using(var image=Image.FromStream(png))badge=new Bitmap(image);
-   }
-  }
-  Caption("Arcade dump",32,127,320,26,17,Color.White,true);
-  Caption("Choose the folder with your TSF1-HA .chd and A49 card (.ps2 or .ic002).",32,154,550,22,14,muted);
-  source=PathBox(185,"Choose your arcade dump folder");
-  selectBios=ActionButton("Choose BIOS…",34,234,140,31,navy,delegate{
-   using(var d=new OpenFileDialog{Title="Choose System 256 BIOS",Filter="System 256 BIOS|*.8g;*.zip|All files|*.*"}){
-    if(d.ShowDialog(this)==DialogResult.OK){bios=d.FileName;selectBios.Text="Change BIOS…";status.Text="BIOS selected   /   "+Path.GetFileName(bios);}
-   }
-  });
-  selectBios.ForeColor=cyan;selectBios.FlatAppearance.MouseOverBackColor=field;
-  Caption("Or place r27v1602f.8g or sys256.zip in the dump folder.",182,234,395,31,13,muted);
-  Caption("Install location",32,275,420,26,17,Color.White,true);
-  destination=PathBox(309,"Choose an empty installation folder");
-  destination.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Games","Time Crisis 4");
-  shortcut=new CheckBox{Bounds=Box(34,357,450,31),Text="  Create a desktop shortcut",Checked=true,Font=Face(14),ForeColor=Color.White};
-  Controls.Add(shortcut);
-  status=Caption("Setup builds the game locally. Allow 5 GB of free space.",32,401,550,44,14,muted);
-  track=new Panel{Bounds=Box(34,448,540,3),BackColor=field};
-  bar=new Panel{BackColor=cyan,Bounds=Box(0,0,0,3)};track.Controls.Add(bar);Controls.Add(track);
-  logButton=ActionButton("Open log",34,464,108,44,field,delegate{Process.Start("notepad.exe","\""+log+"\"");});
-  logButton.Visible=false;
-  install=ActionButton("Install",390,464,184,44,blue,Start);
-  updates=ActionButton("",150,464,230,44,field,UpdateClick);
-  updates.Font=Face(13,true);
-  RefreshUpdate();
-  Shown+=delegate{CheckUpdate(false);};
-  AcceptButton=install;
-  FormClosing+=delegate(object s,FormClosingEventArgs e){if(busy && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
- }
+
+    TextBox firmware,destination;
+    Button logButton;
+    string log="";
+
+    static readonly Color ink=ColorTranslator.FromHtml("#061322"), field=ColorTranslator.FromHtml("#1B3955"),
+        panel=ColorTranslator.FromHtml("#102941"), accent=ColorTranslator.FromHtml("#52DAFF"),
+        bright=ColorTranslator.FromHtml("#9CEBFF"), muted=ColorTranslator.FromHtml("#B6D1E8");
+    TextBox source;
+    Button install;
+    Label status;
+    CheckBox shortcut;
+    Panel track,bar;
+    string game="";
+    bool busy;
+    readonly float zoom;
+    int S(int x){return (int)Math.Round(x*zoom);}
+    Rectangle Box(int x,int y,int w,int h){return new Rectangle(S(x),S(y),S(w),S(h));}
+    Font Face(float size,bool bold=false){
+        return new Font("Segoe UI",size*zoom,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
+    }
+    Label Caption(string text,int x,int y,int w,int h,int size,Color color,bool bold=false){
+        var label=new Label{Text=text,UseMnemonic=false,Bounds=Box(x,y,w,h),ForeColor=color,
+            Font=Face(size,bold),BackColor=Color.Transparent,TextAlign=ContentAlignment.MiddleLeft};
+        Controls.Add(label);
+        return label;
+    }
+    Button ActionButton(string text,int x,int y,int w,int h,Color bg,EventHandler click){
+        var button=new Button{Text=text,FlatStyle=FlatStyle.Flat,Bounds=Box(x,y,w,h),
+            ForeColor=bg==accent?ink:Color.White,Font=Face(15,true),BackColor=bg,Cursor=Cursors.Hand};
+        button.FlatAppearance.BorderSize=0;
+        button.FlatAppearance.MouseOverBackColor=ControlPaint.Light(bg,.18f);
+        button.FlatAppearance.MouseDownBackColor=ControlPaint.Light(bg,.3f);
+        button.Click+=click;
+        Controls.Add(button);
+        return button;
+    }
+    TextBox PathBox(int y,string label,bool file=false,bool create=false){
+        var box=new Panel{Bounds=Box(34,y,490,40),BackColor=field};
+        var path=new TextBox{BorderStyle=BorderStyle.None,Font=Face(15),ForeColor=Color.White,
+            BackColor=field,Bounds=Box(12,9,466,25),AccessibleName=label};
+        box.Controls.Add(path);
+        Controls.Add(box);
+        ActionButton("Browse…",534,y,112,40,field,delegate{
+            if(file){
+                using(var dialog=new OpenFileDialog{Title=label,Filter="System 256 BIOS|*.8g;*.zip|All files|*.*"}){
+                    if(dialog.ShowDialog(this)==DialogResult.OK)path.Text=dialog.FileName;
+                }
+            }else{
+                using(var dialog=new FolderBrowserDialog{Description=label,ShowNewFolderButton=create,
+                    SelectedPath=Directory.Exists(path.Text)?path.Text:""}){
+                    if(dialog.ShowDialog(this)==DialogResult.OK)path.Text=dialog.SelectedPath;
+                }
+            }
+            CheckSelection();
+        });
+        foreach(Control target in new Control[]{box,path}){
+            target.AllowDrop=true;
+            target.DragEnter+=delegate(object sender,DragEventArgs e){
+                if(!busy && game=="" && e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;
+            };
+            target.DragDrop+=delegate(object sender,DragEventArgs e){
+                if(busy || game!="")return;
+                var paths=e.Data.GetData(DataFormats.FileDrop) as string[];
+                if(paths==null || paths.Length!=1){
+                    Report("Drop one file or folder at a time.",true);
+                    return;
+                }
+                string item=paths[0];
+                if(!file && !create && File.Exists(item))item=Path.GetDirectoryName(item);
+                if(file ? !File.Exists(item) : !Directory.Exists(item)){
+                    Report(label,true);
+                    return;
+                }
+                path.Text=item;
+                CheckSelection();
+            };
+        }
+        path.Leave+=delegate{CheckSelection();};
+        path.TextChanged+=delegate{if(!busy && game==""){bar.Width=0;Report("Choose your files, then select Install to verify them.");}};
+        return path;
+    }
+    void Report(string message,bool error=false){
+        status.Text=message;
+        status.ForeColor=error?Color.FromArgb(255,154,160):muted;
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);
+        var g=e.Graphics;
+        g.ScaleTransform(zoom,zoom);
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var fill=new SolidBrush(panel))g.FillRectangle(fill,18,92,644,342);
+        using(var line=new Pen(field))g.DrawRectangle(line,18,92,644,342);
+        int x=30;
+        foreach(Color color in new[]{ColorTranslator.FromHtml("#0076ED"),accent,bright}){
+            using(var fill=new SolidBrush(color))g.FillPolygon(fill,new[]{
+                new Point(x,30),new Point(x+10,30),new Point(x+22,47),
+                new Point(x+10,64),new Point(x,64),new Point(x+12,47)});
+            x+=15;
+        }
+    }
+    Setup(){
+        using(var g=CreateGraphics())zoom=Math.Min(g.DpiX/96f,Math.Min(
+            (Screen.PrimaryScreen.WorkingArea.Height-56)/578f,(Screen.PrimaryScreen.WorkingArea.Width-24)/680f));
+        AutoScaleMode=AutoScaleMode.None;
+        DoubleBuffered=true;
+        StartPosition=FormStartPosition.CenterScreen;
+        FormBorderStyle=FormBorderStyle.FixedSingle;
+        MaximizeBox=false;
+        BackColor=ink;
+        ForeColor=Color.White;
+        ClientSize=new Size(S(680),S(578));
+        Text="Time Crisis 4  ·  Windows Setup"+"   /   v"+Updates.Build;
+        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("emblem"))Icon=new Icon(stream,32,32);
+        Caption("TIME CRISIS 4",96,14,380,39,27,Color.White,true);
+        Caption("W I N D O W S    /    S E T U P",98,51,360,22,12,bright,true);
+        Caption("Browse or drag into a field",447,31,216,32,14,muted);
+        Caption("01    Game files",32,101,500,24,17,Color.White,true);
+        Caption("Select the folder with the TSF1-HA disk (.chd) and A49 card (.ps2 or supported .ic002).",32,127,618,21,14,muted);
+        source=PathBox(154,"Choose your game folder");
+
+        Caption("02    System 256 BIOS",32,205,600,24,17,Color.White,true);
+        Caption("Leave blank to find r27v1602f.8g or sys256.zip in the game folder or its bios subfolder.",32,231,621,21,14,muted);
+        firmware=PathBox(258,"Choose your System 256 BIOS file",true);
+        Caption("03    Install location",32,310,600,24,17,Color.White,true);
+        Caption("Choose a new or empty folder on a drive with at least 5 GB free.",32,336,615,21,14,muted);
+        destination=PathBox(364,"Choose an empty installation folder",false,true);
+
+        shortcut=new CheckBox{Bounds=Box(33,441,610,28),Text="  Create a desktop shortcut",Checked=true,
+            Font=Face(14),ForeColor=Color.White};
+        Controls.Add(shortcut);
+        status=Caption("Setup builds the game locally. Your original files stay in place.",32,469,616,40,14,muted);
+        track=new Panel{Bounds=Box(34,512,612,3),BackColor=field};
+        bar=new Panel{BackColor=accent,Bounds=Box(0,0,0,3)};
+        track.Controls.Add(bar);
+        Controls.Add(track);
+        install=ActionButton("Install",462,526,184,40,accent,Start);
+        destination.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Games","Time Crisis 4");
+        Report("Setup builds the game locally. Your original files stay in place.");
+        logButton=ActionButton("Open log",34,526,108,40,field,delegate{Process.Start("notepad.exe","\""+log+"\"");});
+        logButton.Visible=false;
+        updates=ActionButton("",150,526,290,40,field,UpdateClick);
+        updates.Font=Face(13,true);
+        RefreshUpdate();
+        Shown+=delegate{CheckUpdate(false);};
+        AcceptButton=install;
+        FormClosing+=delegate(object s,FormClosingEventArgs e){if(busy && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
+    }
+
+    void CheckSelection(){
+        if(busy || game!="" || source.Text.Trim()=="")return;
+        try{
+            CheckFiles(source.Text.Trim(),firmware.Text.Trim());
+            Report("Disk, card and BIOS located. Install will verify their contents.");
+        }catch(Exception ex){Report(ex.Message,true);}
+    }
   Button updates;
  Updates.Offer latest;
  bool checking;
  void RefreshUpdate(){
   updates.Enabled=!busy && !checking;
   updates.Text=checking?"Checking…":latest==null?"v"+Updates.Build+"   /   Check for updates":"Download v"+latest.Version;
-  updates.ForeColor=latest==null?cyan:Color.White;
-  updates.BackColor=latest==null?field:blue;
+  updates.ForeColor=latest==null?bright:ink;
+  updates.BackColor=latest==null?field:accent;
  }
  async void CheckUpdate(bool manual){
   if(busy||checking)return;
@@ -164,7 +227,7 @@ sealed class Setup:Form {
     }finally{if(owned)File.Delete(temp);}
    });
    status.Text="Download verified. Run the new setup to install v"+offer.Version+".";
-   status.ForeColor=cyan;
+   status.ForeColor=bright;
    MessageBox.Show(this,"Download verified. Close this window and run the new setup.\n\n"+dest,"Time Crisis 4");
   }catch(Exception){
    bar.Width=0;
@@ -218,14 +281,20 @@ sealed class Setup:Form {
   if(Directory.Exists(dest)) Directory.Delete(dest,false);
   Directory.Move(app,dest);
  }
- static void Install(string input,string dest,string firmware,string logFile,Action<int,string> report){
-  if(!Directory.Exists(input)||!Directory.EnumerateFiles(input).Any(p=>{
+ static void CheckFiles(string input,string firmware){
+  if(firmware!=""&&!File.Exists(firmware))throw new IOException("Choose a BIOS file or clear the field for automatic detection.");
+  if(!Directory.Exists(input))throw new IOException("Choose your game folder.");
+  if(!Directory.EnumerateFiles(input,"*.chd").Any())throw new IOException("Missing TSF1-HA disk (.chd). Choose the folder containing the disk and A49 card.");
+  if(!Directory.EnumerateFiles(input).Any(p=>{
     string name=Path.GetFileName(p).ToLowerInvariant();
     return name.EndsWith(".ps2",StringComparison.Ordinal)||name=="tsf1002-na-a.ic002"||name=="tsf1001-na-a.ic002";
-  })||!Directory.EnumerateFiles(input,"*.chd").Any())
-    throw new IOException("Choose a folder containing a .chd disk and an A49 .ps2 or supported .ic002 card.");
+  }))
+    throw new IOException("Missing A49 card. Place the .ps2 or supported .ic002 file beside the disk.");
   if(firmware==""&&!new[]{input,Path.Combine(input,"bios")}.Any(f=>Directory.Exists(f)&&Directory.EnumerateFiles(f).Any(p=>new[]{"r27v1602f.8g","sys256.zip","system256.zip"}.Contains(Path.GetFileName(p).ToLowerInvariant()))))
-    throw new IOException("Choose BIOS to locate r27v1602f.8g or sys256.zip.");
+    throw new IOException("BIOS missing. Browse to r27v1602f.8g or sys256.zip in step 02.");
+ }
+ static void Install(string input,string dest,string firmware,string logFile,Action<int,string> report){
+  CheckFiles(input,firmware);
   var parent=Directory.GetParent(dest);
   if(parent==null||File.Exists(dest)||(Directory.Exists(dest)&&(Directory.EnumerateFileSystemEntries(dest).Any()||(File.GetAttributes(dest)&FileAttributes.ReparsePoint)!=0)))
     throw new IOException("Choose a new or empty installation folder to protect your files.");
@@ -277,7 +346,7 @@ sealed class Setup:Form {
   try{
    busy=true;
    foreach(Control c in Controls)if(c is Button||c is CheckBox)c.Enabled=false;
-   source.ReadOnly=destination.ReadOnly=true;
+   source.ReadOnly=firmware.ReadOnly=destination.ReadOnly=true;
    install.Text="Installing…";status.ForeColor=muted;logButton.Visible=false;
    string input=source.Text.Trim(),dest=destination.Text.Trim();
    if(input==""||dest=="")throw new IOException("Choose the dump and installation folders.");
@@ -285,12 +354,13 @@ sealed class Setup:Form {
    if(dest.Length<3 || dest.EndsWith(":"))throw new IOException("Choose a folder below the drive root.");
    log=Path.Combine(Path.GetTempPath(),"TC4-Setup-"+Guid.NewGuid().ToString("N").Substring(0,10)+".log");
    File.WriteAllText(log,"Time Crisis 4 Setup "+DateTime.Now+Environment.NewLine);
+   string bios=firmware.Text.Trim();
    await Task.Run(()=>Install(input,dest,bios,log,Progress));
    game=Path.Combine(dest,"Play Time Crisis 4.exe");
    status.Text=CreateShortcuts(game,
     Environment.GetFolderPath(Environment.SpecialFolder.Programs,Environment.SpecialFolderOption.DoNotVerify),
     shortcut.Checked ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) : null);
-   status.ForeColor=cyan;
+   status.ForeColor=bright;
    bar.Width=track.Width;
   }catch(Exception ex){
    status.Text=ex.Message;status.ForeColor=Color.FromArgb(255,154,160);bar.Width=0;
@@ -299,7 +369,7 @@ sealed class Setup:Form {
    busy=false;
    if(game==""){
     foreach(Control c in Controls)if(c is Button||c is CheckBox)c.Enabled=true;
-    source.ReadOnly=destination.ReadOnly=false;
+    source.ReadOnly=firmware.ReadOnly=destination.ReadOnly=false;
    }
    RefreshUpdate();
    install.Enabled=true;install.Text=game==""?"Install":"Launch";
