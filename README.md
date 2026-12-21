@@ -130,6 +130,10 @@ With **Free Play** enabled, press the pedal on its own at the title screen, then
 
 Enjoying Time Crisis 4? If you'd like to help me keep testing dual-screen setups and fine-tuning light gun support, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
 
+## Portable installation
+
+Run the Windows setup and select **Portable installation** to skip creating shortcuts. Choose a writable folder and move the entire folder with the game closed. The installer suggests a folder beside the setup executable. A custom destination is preserved.
+
 ## Arcade launcher
 
 Choose **Game mode** to set up solo, local co-op or LAN. Open **Settings** for chapter selection, controls and display options. Use **Play** to return to the start screen.

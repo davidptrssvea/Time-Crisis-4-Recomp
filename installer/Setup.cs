@@ -26,7 +26,7 @@ sealed class Setup:Form {
     TextBox source;
     Button install;
     Label status;
-    CheckBox shortcut;
+    CheckBox shortcut,portable;
     Panel track,bar;
     string game="";
     bool busy;
@@ -143,9 +143,19 @@ sealed class Setup:Form {
         Caption("Choose a new or empty folder on a drive with at least 5 GB free.",32,336,615,21,14,muted);
         destination=PathBox(364,"Choose an empty installation folder",false,true);
 
-        shortcut=new CheckBox{Bounds=Box(33,441,610,28),Text="  Create a desktop shortcut",Checked=true,
+        shortcut=new CheckBox{Bounds=Box(33,441,290,28),Text="  Create a desktop shortcut",Checked=true,
             Font=Face(14),ForeColor=Color.White};
         Controls.Add(shortcut);
+        portable=new CheckBox{Bounds=Box(330,441,325,28),Text="  Portable installation (no shortcuts)",
+            Font=Face(14),ForeColor=bright};
+        Controls.Add(portable);
+        portable.CheckedChanged+=delegate{
+            shortcut.Enabled=!portable.Checked;
+            string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Games","Time Crisis 4");
+            string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Time Crisis 4");
+            if(destination.Text==(portable.Checked?standard:local))destination.Text=portable.Checked?local:standard;
+            Report(portable.Checked?"Move the whole game folder to keep your settings and saves.":"The game will be added to the Start menu.");
+        };
         status=Caption("Setup builds the game locally. Your original files stay in place.",32,469,616,40,14,muted);
         track=new Panel{Bounds=Box(34,512,612,3),BackColor=field};
         bar=new Panel{BackColor=accent,Bounds=Box(0,0,0,3)};
@@ -235,6 +245,7 @@ sealed class Setup:Form {
   }finally{
    busy=false;
    foreach(Control c in Controls)if(c is Button||c is CheckBox)c.Enabled=true;
+   shortcut.Enabled=!portable.Checked;
    RefreshUpdate();
   }
  }
@@ -357,7 +368,7 @@ sealed class Setup:Form {
    string bios=firmware.Text.Trim();
    await Task.Run(()=>Install(input,dest,bios,log,Progress));
    game=Path.Combine(dest,"Play Time Crisis 4.exe");
-   status.Text=CreateShortcuts(game,
+   status.Text=portable.Checked ? "Portable installation complete. Open the game from this folder." : CreateShortcuts(game,
     Environment.GetFolderPath(Environment.SpecialFolder.Programs,Environment.SpecialFolderOption.DoNotVerify),
     shortcut.Checked ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) : null);
    status.ForeColor=bright;
@@ -369,6 +380,7 @@ sealed class Setup:Form {
    busy=false;
    if(game==""){
     foreach(Control c in Controls)if(c is Button||c is CheckBox)c.Enabled=true;
+    shortcut.Enabled=!portable.Checked;
     source.ReadOnly=firmware.ReadOnly=destination.ReadOnly=false;
    }
    RefreshUpdate();
