@@ -13,6 +13,18 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## v0.2.24 · Windowed launcher and settings artwork
+
+The launcher and settings now share a centered, regular window. You can bring other apps in front of it. Your in-game display mode stays independent.
+
+Use **Artwork** on the home screen to change the launcher background. You can also choose and reset a separate settings image. Restoring the default artwork keeps your gameplay settings.
+
+The 21:9 Solo preview still supports 2560×1080 and 3440×1440.
+
+Use the built-in updater or extract **Time-Crisis-4-Update.zip** into your game folder with the game and launcher closed. Use the Windows setup for a fresh installation.
+
+Game files are not included.
+
 ## v0.2.23 · Launcher artwork and ultrawide gameplay
 
 Choose **Artwork** on the launcher home screen to use your own background. You can restore the built-in image without changing your game settings.

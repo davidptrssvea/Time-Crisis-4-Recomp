@@ -46,34 +46,34 @@ def host_ips():
 
 
 def brand(parent, title, size):
-    row = tk.Frame(parent, bg="#061322")
+    row = tk.Frame(parent, bg="#0b0c18")
     h = int(size * float(parent.tk.call("tk", "scaling")))
-    mark = tk.Canvas(row, width=int(h*1.52), height=h, bg="#061322", highlightthickness=0)
+    mark = tk.Canvas(row, width=int(h*1.52), height=h, bg="#0b0c18", highlightthickness=0)
     mark.pack(side="left", padx=(0, 10))
     for i, color in enumerate(("#0076ed", "#00b8ff", "#52daff")):
         x = i * h * .42
         mark.create_polygon(x, 0, x+.33*h, 0, x+.68*h, h/2, x+.33*h, h, x, h,
                             x+.35*h, h/2, fill=color)
-    tk.Label(row, text=title, font=("Segoe UI Black", size), bg="#061322", fg="#fefdfa").pack(side="left")
+    tk.Label(row, text=title, font=("Segoe UI Black", size), bg="#0b0c18", fg="#fefdfa").pack(side="left")
     return row
 
 
 def apply_theme(root, compact):
     style = ttk.Style(root)
     style.theme_use("clam")
-    style.configure(".", background="#061322", foreground="#d4e7f7", bordercolor="#2b5575",
-                    lightcolor="#2b5575", darkcolor="#2b5575", troughcolor="#102941")
+    style.configure(".", background="#0b0c18", foreground="#d4e7f7", bordercolor="#2b5575",
+                    lightcolor="#2b5575", darkcolor="#2b5575", troughcolor="#292743")
     style.configure("TCombobox", arrowcolor="#52daff", padding=1 if compact else 5)
     for name in ("TCombobox", "TEntry"):
-        style.map(name, fieldbackground=[("disabled", "#102941"), ("!disabled", "#1b3955")],
+        style.map(name, fieldbackground=[("disabled", "#292743"), ("!disabled", "#292743")],
                   foreground=[("disabled", "#819bb2"), ("!disabled", "#fefdfa")],
-                  background=[("active", "#124d70"), ("!active", "#1b3955")],
+                  background=[("active", "#124d70"), ("!active", "#292743")],
                   bordercolor=[("focus", "#52daff")], selectbackground=[("!disabled", "#124d70")],
                   selectforeground=[("!disabled", "#52daff")])
     for name in ("TCheckbutton", "TRadiobutton"):
-        style.map(name, background=[("active", "#1b3955")], foreground=[("selected", "#52daff")],
+        style.map(name, background=[("active", "#292743")], foreground=[("selected", "#52daff")],
                   indicatorbackground=[("selected", "#52daff"), ("!selected", "#d4e7f7")])
-    for key, color in (("background", "#1b3955"), ("foreground", "#fefdfa"),
+    for key, color in (("background", "#292743"), ("foreground", "#fefdfa"),
                        ("selectBackground", "#124d70"), ("selectForeground", "#52daff")):
         root.option_add("*Listbox." + key, color)
 
@@ -88,15 +88,17 @@ def _art_file():
     return Path(base) / "launcher.png"
 
 
-def _art_photo(master, width, height, choose=False):
+def _art_photo(master, width, height, choose=False, settings=False):
     """Use Windows' image decoder so portable Python needs no Pillow dependency."""
     import subprocess
     import tempfile
     import tkinter as tk
     from tkinter import filedialog, messagebox
     target = _art_file()
+    if settings:
+        target = target.with_name("settings.png")
     if choose:
-        source = filedialog.askopenfilename(parent=master, title="Choose launcher artwork",
+        source = filedialog.askopenfilename(parent=master, title="Choose settings artwork" if settings else "Choose launcher artwork",
                                             filetypes=[("Pictures", "*.png *.jpg *.jpeg *.bmp")])
         if not source:
             return None
@@ -146,21 +148,48 @@ try {
         return None
 
 
+def _desktop_scale(window):
+    """Match the other launchers' 1080 x 694 client area at the current Windows DPI."""
+    import ctypes as ct
+    user = ct.windll.user32
+    dpi = user.GetDpiForWindow(ct.c_void_p(window.winfo_id())) / 96 or 1
+    rect = (ct.c_long * 4)()
+    user.SystemParametersInfoW(48, 0, ct.byref(rect), 0)
+    width = min(window.winfo_screenwidth(), rect[2] - rect[0])
+    height = min(window.winfo_screenheight(), rect[3] - rect[1])
+    fit = min(dpi, (width - 48*dpi)/1080, (height - 84*dpi)/694)
+    scale = max(0.375, int(fit * 16) / 16)
+    x = rect[0] + max(0, round((width - 1080*scale - 16*dpi)/2))
+    y = rect[1] + max(0, round((height - 694*scale - 38*dpi)/2))
+    window.geometry(f"+{x}+{y}")
+    window.resizable(False, False)
+    hwnd = ct.c_void_p(user.GetParent(ct.c_void_p(window.winfo_id())))
+    dark = ct.c_int(1)
+    ct.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ct.byref(dark), 4)
+    return scale
+
+
+def _desktop_photo(master, photo, scale):
+    import tkinter as tk
+    from fractions import Fraction
+    factor = Fraction(scale / 2)
+    result = tk.PhotoImage(master=master)
+    result.tk.call(str(result), "copy", str(photo), "-zoom", factor.numerator,
+                   "-subsample", factor.denominator)
+    return result
+
 class StartPage(tk.Canvas):
     """Arcade home view. The existing controls own all session settings."""
     def __init__(self, owner):
         self.app = owner
         root = owner.root
-        divisor = next((n for n in (2, 3, 4)
-                        if 2160 / n + 20 <= root.winfo_screenwidth()
-                        and 1388 / n + 80 <= root.winfo_screenheight()), 4)
-        self.scale = 2 / divisor
-        super().__init__(root, bg="#061322", highlightthickness=0, takefocus=True,
+        self.scale = _desktop_scale(root)
+        super().__init__(root, bg="#0b0c18", highlightthickness=0, takefocus=True,
                          width=self.px(1080), height=self.px(694))
         try:
             photo = (tk.PhotoImage(master=root, data=AIRPORT_PNG) if AIRPORT_PNG else
                      tk.PhotoImage(master=root, file=str(os.path.join(os.path.dirname(__file__), "airport.png"))))
-            self.art = photo.subsample(divisor)
+            self.art = _desktop_photo(root, photo, self.scale)
         except tk.TclError:
             self.art = None
         if os.environ.get("SVEA_HIDE_DEFAULTS") == "1":
@@ -242,9 +271,9 @@ class StartPage(tk.Canvas):
         self.active = self.pressed = -1
         app = self.app
         mode = app.mode.get()
-        cyan, edge = "#52daff", "#315474"
+        cyan, edge = "#52daff", "#514c70"
         semi = "Segoe UI Semibold"
-        self.rect(0, 0, 1080, 73, "#09192b", "#233e57", 0)
+        self.rect(0, 0, 1080, 73, "#0e0f1d", "#34324c", 0)
         for i, color in enumerate(("#0076ed", "#00b8ff", "#9cebff")):
             x = 31+i*14
             self.create_polygon(*map(self.px, (x,22,x+10,22,x+21,37,x+10,52,x,52,x+11,37)), fill=color)
@@ -259,7 +288,7 @@ class StartPage(tk.Canvas):
                 for y, dy in ((95, 1), (485, -1)):
                     mask = [(0,0), (19,0), (10,2), (5,5), (2,10), (0,19)]
                     self.create_polygon(*[v for a,b in mask for v in (self.px(x+a*dx),self.px(y+b*dy))],
-                                        fill="#061322")
+                                        fill="#0b0c18")
             self.rect(32, 95, 1016, 390, "", edge, 17)
         self.label(61, 134, "NETWORK PLAY" if mode in ("host", "join") else "LOCAL PLAY", 12, cyan, semi)
         self.label(59, 168, "Time Crisis 4", 33, "#ffffff", "Segoe UI Black")
@@ -272,12 +301,12 @@ class StartPage(tk.Canvas):
             hint, detail = "Check the link settings on both PCs.", "Start the host before joining."
         self.label(61, 302, hint, 14)
         self.label(61, 323, detail, 14)
-        self.button(61, 347, 306, 53, "▷   "+app.go["text"], app.start_session, cyan, "#92eaff", "#061322", 18)
+        self.button(61, 347, 306, 53, "▷   "+app.go["text"], app.start_session, cyan, "#92eaff", "#0b0c18", 18)
         self.button(61, 410, 148, 44, "Two players" if mode == "solo" else "Solo play",
-                    lambda: app.settings("local" if mode == "solo" else "solo"), "#102941", edge)
+                    lambda: app.settings("local" if mode == "solo" else "solo"), "#292743", edge)
         self.button(219, 410, 148, 44, "LAN play", lambda: app.settings("join" if mode == "join" else "host"),
-                    "#102941", edge)
-        self.button(61, 211, 306, 68, "", app.settings, "#08192a", edge)
+                    "#292743", edge)
+        self.button(61, 211, 306, 68, "", app.settings, "#151429", edge)
         self.label(81, 244, "▤", 23, cyan)
         self.label(119, 231, "GAME MODE", 11, "#b2cfe7")
         label = {"solo": "Solo  /  Player "+("2" if app.solo_right.get() else "1"),
@@ -288,14 +317,14 @@ class StartPage(tk.Canvas):
         self.button(312, 12, 162, 48, "▤   Game mode", app.settings)
         self.button(474, 12, 138, 48, "⚙   Settings", app.settings)
         self.button(612, 12, 105, 48, "?   Help", app.help)
-        self.button(719, 12, 112, 48, "Artwork", self.change_art)
-        self.button(831, 12, 128, 48, "Reset art", lambda: self.change_art(True))
+        self.button(370, 504, 132, 32, "Artwork", self.change_art, "#201f36", "#494463", size=14)
+        self.button(512, 504, 132, 32, "Reset art", lambda: self.change_art(True), "#201f36", "#494463", size=14)
         self.button(968, 12, 82, 48, "Quit    ×", app.close)
         self.label(32, 522, "Quick guide", 20, "#ffffff", semi)
         self.button(879, 503, 173, 39, "View controls    ↗", app.controls_view, color=cyan)
         for x, w, key, action in ((32,55,"5","Credit"), (219,78,"Enter","Start"), (411,95,"Left click","Shoot"),
                                   (637,110,"Right click","Pedal"), (910,61,"Esc","Pause")):
-            self.rect(x, 560, w, 40, "#102941", edge)
+            self.rect(x, 560, w, 40, "#292743", edge)
             self.label(x+w/2, 580, key, 14, "#ffffff", semi, "center")
             self.label(x+w+12, 580, action, 14)
         self.rect(32, 637, 1016, 1, "#264561", radius=0)
@@ -322,7 +351,7 @@ class Launcher:
         apply_theme(root, self.compact)
         self.direct = False
         root.title("Time Crisis 4   •   Solo & Link Play")
-        root.configure(background="#061322")
+        root.configure(background="#0b0c18")
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.events = queue.Queue()
@@ -344,15 +373,61 @@ class Launcher:
         self.preferences = read_settings(PREFS)
         self.remote_code = ""
         self.buttons = {}
-        area = tk.Frame(root, bg="#061322", padx=8 if self.compact else 26, pady=4 if self.compact else 22)
-        area.pack()
+        self.home = StartPage(self)
+        px = self.home.px
+        self.shell = tk.Canvas(root, width=px(1080), height=px(694), bg="#0b0c18", highlightthickness=0)
+        shell = self.shell
+        def text(x, y, value, size, color, face="Segoe UI Semibold"):
+            shell.create_text(px(x), px(y), text=value, anchor="w", fill=color, font=(face, -px(size)))
+        shell.create_rectangle(0, 0, px(1080), px(73), fill="#0e0f1d", outline="#34324c")
+        for i, color in enumerate(("#0076ed", "#00b8ff", "#9cebff")):
+            x = 31+i*14
+            shell.create_polygon(*map(px, (x,22,x+10,22,x+21,37,x+10,52,x,52,x+11,37)), fill=color)
+        text(93, 30, "TC4", 20, "#ffffff", "Segoe UI Black")
+        text(94, 52, "A R C A D E", 11, "#52daff")
+        text(349, 36, "Settings", 17, "#52daff")
+        shell.create_rectangle(px(330), px(70), px(430), px(73), fill="#52daff", outline="")
+        shell.create_rectangle(px(32), px(95), px(306), px(235), fill="#292743", outline="")
+        self.thumb = shell.create_image(px(169), px(165), anchor="center")
+        text(32, 259, "ARCADE   /   GAME MODE", 13, "#52daff")
+        shell.create_rectangle(px(330), px(95), px(1048), px(605), fill="#191a2b", outline="#284965")
+        text(354, 124, "Session settings", 23, "#ffffff")
+        shell.create_line(px(32), px(622), px(1048), px(622), fill="#514c70")
+        self.scroller = scroll = tk.Canvas(shell, highlightthickness=0, bg="#191a2b")
+        scroll.place(x=px(353), y=px(150), width=px(658), height=px(440))
+        scrollbar = ttk.Scrollbar(shell, orient="vertical", command=scroll.yview)
+        def position(first, last):
+            scrollbar.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                scrollbar.place_forget()
+            else:
+                scrollbar.place(x=px(1018), y=px(150), width=px(17), height=px(440))
+        scroll.configure(yscrollcommand=position, yscrollincrement=max(1, px(12)))
+        area = tk.Frame(scroll, bg="#191a2b")
+        self.form = scroll.create_window(0, 0, anchor="nw", window=area, width=px(658))
+        area.bind("<Configure>", lambda e: scroll.configure(scrollregion=scroll.bbox("all")))
+        def wheel(event):
+            if scroll.winfo_ismapped() and event.widget.winfo_toplevel() == root:
+                scroll.yview_scroll(-int(event.delta / 40), "units")
+        root.bind("<MouseWheel>", wheel, add="+")
+        def reveal(event):
+            node = event.widget
+            while node is not None and node != area:
+                node = getattr(node, "master", None)
+            if node == area:
+                top = event.widget.winfo_rooty() - scroll.winfo_rooty()
+                bottom = top + event.widget.winfo_height() - scroll.winfo_height()
+                offset = min(0, top) or max(0, bottom)
+                if offset:
+                    scroll.yview_moveto((scroll.canvasy(0)+offset)/max(1,area.winfo_height()))
+        root.bind("<FocusIn>", reveal, add="+")
 
         def label(value="", size=11, color="#fefdfa", **opts):
             return tk.Label(
                 area,
                 text=value,
-                font=("Segoe UI", size),
-                bg="#061322",
+                font=("Segoe UI", -px(size+5)),
+                bg="#191a2b",
                 fg=color,
                 anchor="w",
                 justify="left",
@@ -364,64 +439,55 @@ class Launcher:
                 parent,
                 text=text,
                 command=action,
-                font=("Segoe UI", 11, "bold"),
+                font=("Segoe UI Semibold", -px(16)),
                 relief="flat",
                 bd=0,
                 padx=9,
                 pady=3 if self.compact else 8,
-                fg="#061322" if primary else "#d4e7f7",
-                bg="#52daff" if primary else "#1b3955",
+                fg="#0b0c18" if primary else "#d4e7f7",
+                bg="#52daff" if primary else "#292743",
                 activebackground="#124d70",
                 activeforeground="white",
                 cursor="hand2",
             )
 
         self.updates = updates.UpdateBar(area, self)
-        header = tk.Frame(area, bg="#061322")
-        header.pack(fill="x", pady=(0, 2 if self.compact else 12))
-        brand(header, "TIME CRISIS 4", 13 if self.compact else 19).pack(side="left")
         self.arcade = play.arcade_choices(self.preferences)
         self.make_button = button
-        self.arcade_button = button(header, "Arcade settings", self.arcade_settings)
-        self.arcade_button.pack(side="right")
-        def open_coffee():
-            try:
-                os.startfile("https://ko-fi.com/sveakungen")
-            except OSError:
-                from tkinter import messagebox
-                messagebox.showerror("Ko-fi", "Could not open Ko-fi in your browser.", parent=header)
-
-        self.coffee = open_coffee
-        coffee = tk.Button(header, text="\u2615  Buy me a coffee", command=open_coffee,
-                           font=("Segoe UI", 9), relief="flat", bd=0, cursor="hand2",
-                           fg="#d4e7f7", bg="#1b3955", activebackground="#124d70",
-                           activeforeground="white", padx=10, pady=4, highlightthickness=0)
-        coffee.bind("<Return>", lambda event: coffee.invoke())
-        coffee.pack(side="right", padx=(6, 8))
-        row = tk.Frame(area, bg="#061322")
-        row.pack(fill="x", pady=(0, 14))
+        def command(x, y, width, title, action):
+            control = button(shell, title, action)
+            control.configure(font=("Segoe UI Semibold", -px(16)), padx=0, pady=0)
+            control.place(x=px(x), y=px(y), width=px(width), height=px(43))
+            return control
+        self.back = command(207, 15, 98, "‹ Play", self.show_home)
+        command(744, 15, 154, "Settings art", lambda: self.settings_art(choose=True))
+        command(910, 15, 138, "Reset art", lambda: self.settings_art(reset=True))
+        self.arcade_button = command(32, 541, 274, "Arcade settings", self.arcade_settings)
+        row = tk.Frame(shell, bg="#0b0c18")
+        row.place(x=px(32), y=px(282), width=px(274), height=px(232))
         for i, (mode, name) in enumerate(
             [("solo", "Solo"), ("local", "Local co-op"), ("host", "Host LAN"), ("join", "Join LAN")]
         ):
-            row.columnconfigure(i, weight=1, uniform="tabs")
+            row.rowconfigure(i, weight=1, uniform="tabs")
+            row.columnconfigure(0, weight=1)
             btn = button(row, name, lambda m=mode: self.select(m))
-            btn.grid(row=0, column=i, sticky="ew", padx=(0, 4))
+            btn.grid(row=i, column=0, sticky="nsew", pady=(0, px(8)))
             self.buttons[mode] = btn
         chapter_label = label("Start chapter", 10, "#a1c3de")
         chapter_label.pack(fill="x")
         self.split_button = tk.Button(chapter_label, text="Split-screen & guns...", command=self.split_settings,
-            bg="#1b3955", fg="white", bd=0, pady=0, font=("Segoe UI", 9), cursor="hand2")
+            bg="#292743", fg="white", bd=0, pady=0, font=("Segoe UI", -px(13)), cursor="hand2")
         self.preset = False
         self.solo_right = tk.BooleanVar(value=self.preferences.get("solo_side") == "2")
         self.side_toggle = tk.Checkbutton(chapter_label, text="Play as P2", variable=self.solo_right,
-            bg="#061322", fg="#fefdfa", selectcolor="#124d70", activebackground="#1b3955",
-            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
-        self.chapter = ttk.Combobox(area, state="readonly", font=("Segoe UI", 11), values=chapters.LABELS)
+            bg="#191a2b", fg="#fefdfa", selectcolor="#124d70", activebackground="#292743",
+            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", -px(13)))
+        self.chapter = ttk.Combobox(area, state="readonly", font=("Segoe UI", -px(15)), values=chapters.LABELS)
         self.chapter.current(0)
         self.chapter.pack(fill="x", pady=(4, 9))
         label("Controls", 10, "#a1c3de").pack(fill="x")
         self.pad = ttk.Combobox(
-            area, textvariable=self.controls, state="readonly", font=("Segoe UI", 11), width=56
+            area, textvariable=self.controls, state="readonly", font=("Segoe UI", -px(15)), width=56
         )
         self.pad.pack(fill="x", pady=(4, 9))
         self.pad.bind("<<ComboboxSelected>>", self.controls_changed)
@@ -429,54 +495,54 @@ class Launcher:
         display_label.pack(fill="x")
         self.output_enabled = tk.BooleanVar()
         self.output_toggle = tk.Checkbutton(display_label, text="MAME / HOTR", variable=self.output_enabled,
-            bg="#061322", fg="#fefdfa", selectcolor="#124d70", activebackground="#1b3955",
-            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
+            bg="#191a2b", fg="#fefdfa", selectcolor="#124d70", activebackground="#292743",
+            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", -px(13)))
         self.output_toggle.pack(side="right")
         self.low_latency = tk.BooleanVar(value=self.preferences.get("low_latency") == "1")
         self.latency_toggle = tk.Checkbutton(display_label, text="Low Latency", variable=self.low_latency,
-            bg="#061322", fg="#fefdfa", selectcolor="#124d70", activebackground="#1b3955",
-            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", 9))
+            bg="#191a2b", fg="#fefdfa", selectcolor="#124d70", activebackground="#292743",
+            activeforeground="white", bd=0, highlightthickness=0, pady=0, font=("Segoe UI", -px(13)))
         self.latency_toggle.pack(side="right", padx=(0, 10))
-        row = tk.Frame(area, bg="#061322")
+        row = tk.Frame(area, bg="#191a2b")
         row.pack(fill="x", pady=(4, 10))
-        self.aspect = ttk.Combobox(row, state="readonly", width=25, font=("Segoe UI", 10),
+        self.aspect = ttk.Combobox(row, state="readonly", width=16, font=("Segoe UI", -px(14)),
             values=("Current aspect ratio", "16:9 Arcade Safe 2", "4:3 Original", "21:9 Solo (Preview)"))
-        self.res = ttk.Combobox(row, state="readonly", width=24, font=("Segoe UI", 10),
+        self.res = ttk.Combobox(row, state="readonly", width=24, font=("Segoe UI", -px(14)),
             values=("Current resolution", "Original", "720p", "1080p", "4K", "6x (3840 x 2688)", "Performance (Original)", "2560 x 1080", "3440 x 1440"))
         self.aspect.pack(side="left", expand=True, fill="x", padx=(0, 8))
         self.res.pack(side="left", expand=True, fill="x")
-        language_row = tk.Frame(area, bg="#061322")
+        language_row = tk.Frame(area, bg="#191a2b")
         language_row.pack(fill="x", pady=(0, 10))
-        tk.Label(language_row, text="Game language", fg="#a1c3de", bg="#061322",
-                 font=("Segoe UI", 10)).pack(side="left", padx=(0, 12))
+        tk.Label(language_row, text="Game language", fg="#a1c3de", bg="#191a2b",
+                 font=("Segoe UI", -px(14))).pack(side="left", padx=(0, 12))
         self.language = ttk.Combobox(language_row, state="readonly", width=24,
-                                     font=("Segoe UI", 10), values=tuple(play.LANGUAGES.values()))
+                                     font=("Segoe UI", -px(14)), values=tuple(play.LANGUAGES.values()))
         self.language.current(tuple(play.LANGUAGES).index(self.arcade["game_language"]))
         self.language.configure(width=12)
         self.language.pack(side="left", expand=True, fill="x")
-        tk.Label(language_row, text="Window mode", fg="#a1c3de", bg="#061322",
-                 font=("Segoe UI", 10)).pack(side="left", padx=12)
-        self.window_mode = ttk.Combobox(language_row, state="readonly", width=14, font=("Segoe UI", 10))
-        self.window_mode.configure(width=27)
+        tk.Label(language_row, text="Window mode", fg="#a1c3de", bg="#191a2b",
+                 font=("Segoe UI", -px(14))).pack(side="left", padx=12)
+        self.window_mode = ttk.Combobox(language_row, state="readonly", width=14, font=("Segoe UI", -px(14)))
+        self.window_mode.configure(width=16)
         self.window_mode.pack(side="right", expand=True, fill="x")
         self.window_mode.bind("<<ComboboxSelected>>", self.show_background)
-        self.bezel_row = tk.Frame(area, bg="#061322")
+        self.bezel_row = tk.Frame(area, bg="#191a2b")
         self.bezel_choose = button(self.bezel_row, "Background...", self.choose_background)
         self.bezel_choose.pack(side="left")
         self.bezel_clear = button(self.bezel_row, "Remove", lambda: self.save_background(""))
         self.bezel_clear.pack(side="right")
-        self.bezel_label = tk.Label(self.bezel_row, bg="#061322", fg="#d4e7f7",
-                                    font=("Segoe UI", 10), anchor="w", width=1)
+        self.bezel_label = tk.Label(self.bezel_row, bg="#191a2b", fg="#d4e7f7",
+                                    font=("Segoe UI", -px(14)), anchor="w", width=1)
         self.bezel_label.pack(side="left", fill="x", expand=True, padx=10)
-        self.network = tk.Frame(area, bg="#061322")
-        self.host_label = tk.Label(self.network, fg="#a1c3de", bg="#061322", font=("Segoe UI", 10))
+        self.network = tk.Frame(area, bg="#191a2b")
+        self.host_label = tk.Label(self.network, fg="#a1c3de", bg="#191a2b", font=("Segoe UI", -px(14)))
         self.host_label.grid(row=0, column=0, sticky="w")
         self.address = ttk.Combobox(
             self.network, textvariable=self.ip, values=self.ips, width=17, font=("Consolas", 11)
         )
         self.address.grid(row=1, column=0, sticky="ew", padx=(0, 10))
         tk.Label(
-            self.network, text="Connection code", fg="#a1c3de", bg="#061322", font=("Segoe UI", 10)
+            self.network, text="Connection code", fg="#a1c3de", bg="#191a2b", font=("Segoe UI", -px(14))
         ).grid(row=0, column=1, sticky="w")
         self.token = ttk.Entry(
             self.network, textvariable=self.code, width=26, font=("Consolas", 11)
@@ -489,8 +555,8 @@ class Launcher:
         self.how.pack(fill="x", pady=(8, 8))
         self.notice = label(size=10, color="#7ce5c3", textvariable=self.status, height=2)
         self.notice.pack(fill="x")
-        bar = tk.Frame(area, bg="#061322")
-        bar.pack(fill="x", pady=(12, 0))
+        bar = tk.Frame(shell, bg="#0b0c18")
+        bar.place(x=px(32), y=px(637), width=px(1016), height=px(46))
         self.go = button(bar, "Start", self.toggle, True)
         self.go.pack(side="left", fill="x", expand=True)
         self.layout = button(bar, "Arrange windows", self.tile.set)
@@ -498,19 +564,12 @@ class Launcher:
         self.layout.configure(state="disabled")
         self.report_button = button(bar, "Report", self.request_report)
         self.report_button.pack(side="left", padx=(8, 0))
-        self.width = self.pad.winfo_reqwidth()
+        self.width = px(648)
         self.notice.configure(wraplength=self.width, width=1)
         self.how.configure(wraplength=self.width, width=1)
-        if self.compact:
-            self.how.configure(height=2, font=("Segoe UI", 9), pady=0)
-            self.notice.configure(font=("Segoe UI", 9), height=2)
-            for child in area.pack_slaves():
-                child.pack_configure(pady=0)
-        self.select(initial)
         self.area = area
-        self.home = StartPage(self)
-        self.back = button(header, "‹ Play", self.show_home)
-        self.back.pack(side="left", padx=6)
+        self.custom_thumb = _art_photo(shell, px(274), px(140), settings=True)
+        self.select(initial)
         root.bind("<Escape>", lambda event: self.show_home() if event.widget.winfo_toplevel() == root else None)
         self.show_home()
         root.after(100, self.poll)
@@ -518,10 +577,27 @@ class Launcher:
     def show_home(self):
         if self.busy or self.updates.installing:
             return
-        self.area.pack_forget()
+        self.scroller.itemconfigure(self.form, state="hidden")
+        self.shell.pack_forget()
         self.home.render()
         self.home.pack()
         self.home.focus_set()
+
+    def settings_art(self, choose=False, reset=False):
+        px = self.home.px
+        if reset:
+            try:
+                _art_file().with_name("settings.png").unlink(missing_ok=True)
+            except OSError as exc:
+                messagebox.showerror("Settings art", str(exc), parent=self.root)
+                return
+            self.custom_thumb = None
+        if choose:
+            self.custom_thumb = _art_photo(self.shell, px(274), px(140), True, True) or self.custom_thumb
+        self.thumb_photo = self.custom_thumb
+        if not self.thumb_photo and self.home.art:
+            self.thumb_photo = self.home.art.subsample(4, 4)
+        self.shell.itemconfigure(self.thumb, image=self.thumb_photo or "")
 
     def settings(self, mode=None):
         if self.updates.installing:
@@ -529,7 +605,10 @@ class Launcher:
         self.home.pack_forget()
         if mode:
             self.select(mode)
-        self.area.pack()
+        self.settings_art()
+        self.shell.pack()
+        self.scroller.itemconfigure(self.form, state="normal")
+        self.scroller.yview_moveto(0)
         self.back.focus_set()
 
     def start_session(self):
@@ -571,7 +650,7 @@ class Launcher:
         self.mode.set(m)
         self.last_mode = m
         for key, b in self.buttons.items():
-            b.configure(bg="#124d70" if m == key else "#1b3955", fg="#52daff" if m == key else "#d4e7f7")
+            b.configure(bg="#52daff" if m == key else "#292743", fg="#0b0c18" if m == key else "#d4e7f7")
         local = m == "local"
         host = m == "host"
         self.chapter["values"] = ("Host chooses the chapter",) if m=="join" else chapters.LABELS
@@ -611,7 +690,7 @@ class Launcher:
         win.title("Arcade settings")
         win.transient(self.root)
         win.resizable(False, False)
-        bg = "#061322"
+        bg = "#0b0c18"
         win.configure(bg=bg, padx=12, pady=5 if self.compact else 18)
 
         def label(text, size=10, color="#fefdfa"):
@@ -621,15 +700,15 @@ class Launcher:
         label("Applies to Solo and both local players. Match settings on both PCs for LAN.",
               10, "#a1c3de").grid(row=1, columnspan=2, pady=(2, 14), sticky="w")
 
-        card = tk.Frame(win, bg="#102941", highlightbackground="#2b5575", highlightthickness=1,
+        card = tk.Frame(win, bg="#292743", highlightbackground="#2b5575", highlightthickness=1,
                         padx=8 if self.compact else 16, pady=4 if self.compact else 10)
         card.grid(row=2, columnspan=2, sticky="ew")
         card.columnconfigure(1, weight=1)
 
         def field(row, name, values, index):
-            tk.Label(card, text=name, font=("Segoe UI", 10), bg="#102941", fg="#d4e7f7").grid(
+            tk.Label(card, text=name, font=("Segoe UI", 10), bg="#292743", fg="#d4e7f7").grid(
                 row=row, column=0, sticky="w", padx=(0, 12))
-            options = tk.Frame(card, bg="#102941")
+            options = tk.Frame(card, bg="#292743")
             options.grid(row=row, column=1, sticky="ew", pady=2 if self.compact else 5)
             selected = tk.IntVar(win, value=index)
             buttons = []
@@ -637,7 +716,7 @@ class Launcher:
             def refresh(*_):
                 for i, button in enumerate(buttons):
                     active = i == selected.get()
-                    button.configure(bg="#124d70" if active else "#1b3955",
+                    button.configure(bg="#124d70" if active else "#292743",
                                      fg="#52daff" if active else "#d4e7f7",
                                      highlightbackground="#52daff" if active else "#2b5575")
             for i, value in enumerate(values):
@@ -709,12 +788,12 @@ class Launcher:
         win = tk.Toplevel(self.root)
         win.title("Local co-op")
         win.transient(self.root)
-        win.configure(bg="#061322", padx=12, pady=10)
+        win.configure(bg="#0b0c18", padx=12, pady=10)
         win.resizable(False, False)
         def note(text):
-            tk.Label(win, text=text, bg="#061322", fg="#fefdfa", justify="left").pack(anchor="w", pady=3)
+            tk.Label(win, text=text, bg="#0b0c18", fg="#fefdfa", justify="left").pack(anchor="w", pady=3)
         def row():
-            line = tk.Frame(win, bg="#061322")
+            line = tk.Frame(win, bg="#0b0c18")
             line.pack(fill="x", pady=4)
             return line
         def preset():
@@ -756,14 +835,14 @@ class Launcher:
         for title, swap in (("Swap P1 / P2", True), ("Forget pairing", False)):
             self.make_button(line, title, lambda s=swap: pairing(s)).pack(side="left", padx=4)
         result = tk.StringVar(value="Pairing changes take effect immediately for the next game.")
-        tk.Label(win, textvariable=result, bg="#061322", fg="#7ce5c3").pack(anchor="w")
+        tk.Label(win, textvariable=result, bg="#0b0c18", fg="#7ce5c3").pack(anchor="w")
         axes = {}
         for side in (1, 2):
             key = f"{code}_axes_{side}"
             value = self.preferences.get(key, "0")
             flags = int(value) if value in tuple("01234567") else 0
             line = row()
-            tk.Label(line, text=f"P{side}", bg="#061322", fg="white").pack(side="left", padx=5)
+            tk.Label(line, text=f"P{side}", bg="#0b0c18", fg="white").pack(side="left", padx=5)
             axes[key] = []
             for bit, title in enumerate(("Swap X/Y", "Invert X", "Invert Y")):
                 var = tk.BooleanVar(value=bool(flags & (1 << bit)))
@@ -815,7 +894,7 @@ class Launcher:
                 return
             start = "Free Play is on. Press the pedal alone to start." if free else "Press 5 to insert a coin and Enter to start."
             extra = "Esc for Input Test." if self.compact else "\nPress Esc and choose Input Test to check your controls before playing."
-            self.how.configure(height=2 if self.compact else 6, text=f"{start} Select Solo Play in the game.\n{extra}")
+            self.how.configure(height=2 if self.compact else 4, text=f"{start} Select Solo Play in the game.\n{extra}")
             return
         if local:
             lines = (
@@ -955,11 +1034,11 @@ class Launcher:
 
     def preview_report(self, report):
         text, saved = report
-        window = tk.Toplevel(self.root, bg="#061322")
+        window = tk.Toplevel(self.root, bg="#0b0c18")
         window.title("Time Crisis 4   /   Game report")
         window.transient(self.root)
         def label(value, color, size):
-            tk.Label(window, text=value, bg="#061322", fg=color, justify="left",
+            tk.Label(window, text=value, bg="#0b0c18", fg=color, justify="left",
                      font=("Segoe UI", size)).pack(anchor="w", padx=18, pady=(10, 0))
         label("Game report", "white", 17)
         label("Review the details below. Nothing is sent automatically.", "#d4e7f7", 10)
@@ -970,7 +1049,7 @@ class Launcher:
         box.configure(state="disabled")
         label("Saved in system256/reports/" + saved if saved else
               "Could not save to disk. Copy the report before closing.", "#7ce5c3", 9)
-        bar = tk.Frame(window, bg="#061322")
+        bar = tk.Frame(window, bg="#0b0c18")
         bar.pack(fill="x", padx=18, pady=14)
         def copy():
             try:
@@ -984,7 +1063,7 @@ class Launcher:
                 os.startfile(play.ROOT / "system256" / "reports")
             except OSError:
                 messagebox.showwarning("Reports", "Unable to open the reports folder.", parent=window)
-        def action(title, callback, color="#1b3955"):
+        def action(title, callback, color="#292743"):
             widget = tk.Button(bar, text=title, command=callback, fg="white", bg=color,
                                font=("Segoe UI", 10, "bold"), bd=0, padx=14, pady=8)
             widget.pack(side="left", padx=(0, 8))
@@ -1026,6 +1105,8 @@ class Launcher:
                 choices["solo_side"] = "2" if self.solo_right.get() else "1"
             if mode == "local":
                 choices["split_screen"] = window if window in ("fit", "fill") else "off"
+            if mode in ("solo", "local"):
+                choices["last_arcade_mode"] = mode
             play.save_choices(PREFS, choices)
         except OSError as exc:
             self.status.set(f"Unable to save input settings. {exc}")
@@ -1115,6 +1196,16 @@ class Launcher:
             self.toggle()
 
 
+def startup_mode(preferences, request):
+    preferred = preferences.get("direct_start")
+    if request == "menu":
+        return None
+    if request == "direct":
+        recent = preferences.get("last_arcade_mode", preferred)
+        return recent if recent in ("solo", "local") else "solo"
+    return preferred
+
+
 if __name__ == "__main__":
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW.restype = ctypes.c_void_p
@@ -1126,12 +1217,9 @@ if __name__ == "__main__":
         app = tk.Tk()
         logo = play.ROOT / "TC4.ico"
         if logo.is_file(): app.iconbitmap(default=str(logo))
-        startup = read_settings(PREFS).get("direct_start")
-        if os.environ.get("SVEA_LAUNCH_MODE") == "menu":
-            startup = None
-        elif os.environ.get("SVEA_LAUNCH_MODE") == "direct" and startup not in ("solo", "local"):
-            startup = "solo"
-        direct = startup in ("solo", "local") and not ctypes.windll.user32.GetAsyncKeyState(0x10) & 0x8000
+        startup = startup_mode(read_settings(PREFS), os.environ.get("SVEA_LAUNCH_MODE"))
+        direct = startup in ("solo", "local") and (os.environ.get("SVEA_LAUNCH_MODE") == "direct"
+                  or not ctypes.windll.user32.GetAsyncKeyState(0x10) & 0x8000)
         if direct:
             app.withdraw()
         launcher = Launcher(app, startup if direct else "solo")
