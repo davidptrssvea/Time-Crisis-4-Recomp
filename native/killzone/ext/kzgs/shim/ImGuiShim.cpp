@@ -335,6 +335,9 @@ namespace
 		ImGui::Spacing();
 		ImGui::Combo("CRT preset", &settings.crt, [](void*, int index) { return vpn3::crtProfiles[index].label; },
 			nullptr, static_cast<int>(vpn3::crtProfiles.size()));
+        ImGui::Combo("Bloom", &settings.bloom, "Original\0Reduced\0Off\0");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Adjust the glow around bright scenery. CRT effects are separate.");
 		constexpr int af_levels[] = {0, 2, 4, 8, 16};
 		int af = static_cast<int>(std::find(std::begin(af_levels), std::end(af_levels), settings.af) - std::begin(af_levels));
 		ImGui::SliderInt("Sharpness (CAS)", &settings.sharpness, 0, 100,
@@ -360,6 +363,7 @@ namespace
         ImGui::Checkbox("Dump HUD textures", &settings.dumpHud);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Save original HUD sheets as PNGs in system256/hd-ui/dumps. Existing files are kept.");
+        ImGui::SameLine(width + ImGui::GetStyle().WindowPadding.x);
         ImGui::Checkbox("Dump all HUD textures", &settings.dumpAllHud);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Includes normal dumps and additional 2D textures for this cabinet. Enable before loading a stage. May create many PNGs.");
@@ -1007,7 +1011,10 @@ namespace
 				}
 				if (ImGui::BeginTabItem("Display", nullptr, frame.input.opening && std::getenv("TC4_TEST_DISPLAY_TAB") ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None))
 				{
-					DrawDisplay(frame.settings, itemWidth);
+					const auto spacing = ImGui::GetStyle().ItemSpacing;
+                    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, spacing.y * 0.6f));
+                    DrawDisplay(frame.settings, itemWidth);
+                    ImGui::PopStyleVar();
 					ImGui::EndTabItem();
 				}
 				if (ImGui::BeginTabItem("Controls", nullptr, frame.menu.returnToKeys || (frame.input.opening && frame.menu.testPanel==1) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None))

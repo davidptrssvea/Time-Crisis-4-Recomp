@@ -64,12 +64,12 @@ size_t Spu2FrameRing::pop(int16_t *out, size_t frames, bool tally)
 
     // A synchronous IOP transfer before the results can enqueue almost a
     // second of the outgoing scene in a few callbacks. Only the consumer
-    // moves the read cursor. Keep the latest 100 ms and crossfade 5 ms
+    // moves the read cursor. Keep one result buffer plus a callback and blend 5 ms
     // of the old tail into it. Other scene loads retain the full reserve.
     const size_t oldRead = read;
     size_t blend = 0;
-    constexpr size_t target = Tc4Tempo::target;
-    if (tally && frames && queued > 8640 && target >= frames && !m_targetLatency)
+    const size_t target = Tc4Tempo::resultTarget + frames;
+    if (tally && frames && queued > target + Tc4Tempo::resultTarget && !m_targetLatency)
     {
         blend = std::min<size_t>(240, frames);
         m_latencyDroppedFrames.fetch_add(queued - target, std::memory_order_relaxed);
@@ -476,6 +476,6 @@ void Spu2AudioOutput::submit(const int16_t *samples, size_t frames)
             [&](const int16_t *pcm, size_t count) {
                 m_impl->queueTc4(pcm, count);
                 processed.append(pcm, count);
-            });
+            }, g_tc4Results.load(std::memory_order_relaxed));
     }
 }

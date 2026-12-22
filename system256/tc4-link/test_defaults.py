@@ -34,6 +34,12 @@ def test_profiles(root):
             play.save_choices(prefs, {'game_language': 'ja'})
             settings = home / play.SETTINGS
             saved = settings.read_bytes()
+            assert env["VPN3_BLOOM"] == "0"
+            for value, expected in (("1", "1"), ("2", "2"), ("0", "0"), ("3", "0"), ("-1", "0"), ("bad", "0")):
+                play.save_choices(settings, {"bloom": value})
+                _, again = launch()
+                assert again["VPN3_BLOOM"] == expected
+            settings.write_bytes(saved)
             play.save_choices(settings, {'vsync': '0', 'af': '4', 'aa': '0', 'hd_ui': '1', 'dump_hud': '1', 'dump_all_hud': '1'})
             before = settings.read_bytes()
             _, env = launch()

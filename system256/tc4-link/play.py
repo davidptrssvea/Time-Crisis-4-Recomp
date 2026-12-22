@@ -405,7 +405,7 @@ class SessionReport:
             options = []
             for key in ("TC4_GAME_LANGUAGE", "TC4_FREE_PLAY", "TC4_DIFFICULTY", "TC4_LIVES",
                         "TC4_OPERATOR_TEST", "TC4_SPLIT_SCREEN", "VPN3_CABINET_OUTPUTS", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
-                        "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_SHARPNESS", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
+                        "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_SHARPNESS", "VPN3_BLOOM", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
                 value = env.get(key, "")
                 if value in (*LANGUAGES, "fit", "fill", "fxaa", "off", "original", "720p", "1080p", "4k",
                              "6x", "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):

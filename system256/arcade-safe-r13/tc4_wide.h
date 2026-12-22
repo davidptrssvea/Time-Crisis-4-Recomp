@@ -4,6 +4,8 @@
 
 namespace tc4wide {
 // World projection and presentation are independent on pre-rendered screens.
+// Read on the graphics thread for both aspect ratios.
+inline std::atomic<int> bloom{0};
 inline std::atomic<bool> requested{false}, active{false};
 inline std::atomic<uint64_t> tick{0}, cameraFrame{0}, epoch{0};
 inline constexpr float horizontalScale = 0.75f;

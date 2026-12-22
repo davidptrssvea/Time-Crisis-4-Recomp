@@ -37,6 +37,7 @@ extern "C" __declspec(dllimport) int tc4link(unsigned char*,unsigned,unsigned,un
 #include "ps2_iop_host.h"
 #include "ps2_vif1_worker.h"
 #include "ps2_audio_stream.h"
+#include "tc4_results_audio.h"
 #include "ps2x/iop/iop_subsystem.h"
 
 #ifdef _WIN32
@@ -181,6 +182,7 @@ namespace
                 af == 2 || af == 4 || af == 8 || af == 16 ? af : 0,
                 vpn3::lightgunBorderStrength(), vpn3::setting("VPN3_SHOW_FPS", 0, 0, 1) != 0};
         settings.sharpness = vpn3::sharpness();
+        settings.bloom = vpn3::setting("VPN3_BLOOM", 0, 0, 2);
         settings.resolution = static_cast<int>(&vpn3::selectedResolution() - vpn3::resolutions.data());
         int lastMode = vpn3::MouseAndController;
 #ifdef _WIN32
@@ -324,6 +326,7 @@ namespace
         tc4::musicPercent.store(settings.music, std::memory_order_relaxed);
         tc4::voicePercent.store(settings.voice, std::memory_order_relaxed);
         tc4ui::enabled.store(settings.hdUI);
+        tc4wide::bloom.store(settings.bloom, std::memory_order_relaxed);
         tc4ui::dumpHud.store(settings.dumpHud);
         tc4ui::dumpAllHud.store(settings.dumpAllHud);
         tc4::guideFocus.store(settings.guideFocus, std::memory_order_relaxed);
@@ -349,6 +352,7 @@ namespace
             << "voice=" << settings.voice << '\n' << "effects=" << settings.effects << '\n'
             << "window_mode=" << settings.windowMode << '\n'
             << "arcade_safe=" << settings.arcadeSafe << '\n'
+            << "bloom=" << settings.bloom << '\n'
             << "sharpness=" << settings.sharpness << '\n'
             << "dump_all_hud=" << settings.dumpAllHud << '\n'
             << "dump_hud=" << settings.dumpHud << '\n'
@@ -4274,7 +4278,12 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
              (stage == std::array<uint32_t,3>{1,3,1} && (sectionId==14 || sectionId==15)) ||
              (stage == std::array<uint32_t,3>{2,3,1} && (sectionId==23 || sectionId==24)) ||
              (stage == std::array<uint32_t,3>{3,3,2} && (sectionId==36 || sectionId==37)));
-        tc4SetResultsAudio(showingResults);
+        // The last section before each new camera is the actual tally.
+        // Earlier sections (including stage movies) and the next camera can
+        // share these counters. Keep the existing gameplay/input gate separate.
+        const bool tally = validCampaign && readVpn3Word(rdram, campaignState + 0x21f0u)==0x282470u &&
+            tc4::resultsAudio(stage[0], stage[1], stage[2], sectionId);
+        tc4SetResultsAudio(tally);
         tc4_street_textures::setStreetScene(stage == std::array<uint32_t, 3>{1, 3, 1});
         if (rdram) {
             const int requested = chapterRequest.exchange(0);
@@ -4859,6 +4868,7 @@ void PS2Runtime::run()
         tc4::musicPercent.store(pauseSettings.music);
         tc4::voicePercent.store(pauseSettings.voice);
         tc4ui::enabled.store(pauseSettings.hdUI);
+        tc4wide::bloom.store(pauseSettings.bloom, std::memory_order_relaxed);
         tc4ui::dumpHud.store(pauseSettings.dumpHud);
         tc4ui::dumpAllHud.store(pauseSettings.dumpAllHud);
         tc4wide::requested.store(pauseSettings.arcadeSafe != 0);
@@ -5432,6 +5442,7 @@ void PS2Runtime::run()
                         {
                             pauseSettings.crt = vpn3::setting("VPN3_TEST_PAUSE_CRT", pauseSettings.crt ? 0 : 1,
                                                                0, static_cast<int>(vpn3::crtProfiles.size()) - 1);
+                            pauseSettings.bloom=vpn3::setting("TC4_TEST_PAUSE_BLOOM", pauseSettings.bloom, 0, 2);
                             pauseSettings.arcadeSafe=vpn3::setting("TC4_TEST_PAUSE_SAFE", pauseSettings.arcadeSafe, 0, 1);
                             pauseTestStep = 1;
                         }

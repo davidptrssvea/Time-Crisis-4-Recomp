@@ -90,6 +90,7 @@ struct KzgsPauseSettings
 	bool showFps = false;
 	int resolution = 0;
     int sharpness = 0;
+    int bloom = 0;
 	int sight = 0;
 	std::array<int, vpn3::ControlCount> bindings{-1, -2, 53, 257, 300, 301};
 	int playerMode = 0;

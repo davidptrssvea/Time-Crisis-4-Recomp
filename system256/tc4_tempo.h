@@ -16,12 +16,15 @@ class Tc4Tempo
     std::array<int16_t, 2 * block> output{};
     double filtered = target;
     double tempo = 1.0;
+    unsigned goal = target;
     bool primed = false;
     double reserve = 0.0;
 
 public:
     static constexpr unsigned target = 4800; // 100 ms at 48 kHz
     static constexpr unsigned prebuffer = 3840;
+
+    static constexpr unsigned resultTarget = 1920; // 40 ms during the row animation
 
     Tc4Tempo()
     {
@@ -39,13 +42,26 @@ public:
         stretch.setTempo(1.0);
         filtered = target;
         tempo = 1.0;
+        goal = target;
         primed = false;
         reserve = 0.0;
     }
 
     template<class Sink>
-    void submit(const int16_t *samples, size_t frames, size_t queued, Sink sink)
+    void submit(const int16_t *samples, size_t frames, size_t queued, Sink sink, bool results = false)
     {
+        // Shift the feedback reference together with the device queue. Otherwise
+        // the controller interprets the trim as starvation and stretches each cue.
+        if (results && goal != resultTarget)
+        {
+            goal = resultTarget;
+            filtered = goal;
+            reserve = 0;
+        }
+        // Rebuild normal headroom gently without slowing down the next scene.
+        if (!results && goal < target)
+            goal += static_cast<unsigned>(std::min<size_t>(target - goal, frames / 20 + 1));
+        const unsigned low = goal - (target - prebuffer);
         if (queued >= prebuffer - 960)
             primed = true;
         if (primed)
@@ -53,26 +69,26 @@ public:
             // Low-pass the sawtooth from callback and overlap-add batches.
             // Keep pitch and sample rate fixed, adjusting only the amount of
             // source audio used per second. Recover faster near an empty ring.
-            filtered += 0.19 * (static_cast<double>(queued) - filtered);
+            filtered += 0.19 * (static_cast<double>(results ? std::min<size_t>(queued, goal + 1440) : queued) - filtered);
             // An abrupt queue dip is a better signal than the moving average
             // during scene loads. Temporarily build up to 15 ms extra audio,
             // then release it over about a second without changing pitch.
-            if (queued < 3360)
+            if (queued + 480 < low)
                 reserve = 720.0;
             else
                 reserve = std::max(0.0, reserve - frames * 0.015);
-            const double error = (filtered - target - reserve) / target;
+            const double error = (filtered - goal - reserve) / target;
             double requested = 1.0;
             if (error < -0.07)
                 requested += 0.77 * (error + 0.07);
             if (error > 0.07)
                 requested += 0.34 * (error - 0.07);
             // The moving average lags sudden frame-time spikes. Start
-            // replenishing at 80 ms, before a long frame drains the reserve.
-            if (queued < prebuffer)
-                requested = std::min(requested, 0.97 - (prebuffer - queued) / 3600.0);
+            // replenishing 20 ms below the target, before a long frame drains the reserve.
+            if (queued < low)
+                requested = std::min(requested, 0.97 - (low - queued) / 3600.0);
             requested = std::clamp(requested, 0.50, 1.18);
-            tempo += (requested - tempo) * (queued < 3840 ? 0.75 : 0.25);
+            tempo += (requested - tempo) * (queued < low ? 0.75 : 0.25);
             if (std::abs(tempo - 1.0) < 0.002)
                 tempo = 1.0;
             stretch.setTempo(tempo);

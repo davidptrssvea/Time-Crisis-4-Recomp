@@ -3325,8 +3325,47 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
     SubmitTC4Draw(config);
 }
 
+// Only the additive full-screen draws sampling TC4's four packed glow
+// levels. Keep the downsampling, alpha/depth passes, HUD and effects intact.
+static bool IsTC4BloomLayer(const GSHWDrawConfig& c)
+{
+    if (!c.ps.fst || !c.tex || c.pal || !c.rt || c.nverts != 4 || !c.verts ||
+        c.blend.key != 0xfeee01 || c.ps.tfx != 0 || c.colormask.key != 15 || c.depth.key != 1)
+        return false;
+    const int scale = c.rt->GetWidth() / 640;
+    const auto& rect = c.drawarea;
+    if (scale < 1 || c.rt->GetWidth() != 640 * scale || c.rt->GetHeight() != 224 * scale ||
+        c.tex->GetWidth() != 512 * scale || c.tex->GetHeight() != 128 * scale ||
+        rect.x != 0 || rect.y != 0 || rect.z != 640 * scale || rect.w != 224 * scale)
+        return false;
+    const auto& a = c.verts[0];
+    const auto& b = c.verts[3];
+    return a.RGBAQ.U32[0] == 0xff808080u && a.V == 0 &&
+           ((a.U == 4096 && b.U == 6144 && b.V == 2048) ||
+            (a.U == 6144 && b.U == 7168 && b.V == 1024) ||
+            (a.U == 7168 && b.U == 7680 && b.V == 512) ||
+            (a.U == 7680 && b.U == 7936 && b.V == 256));
+}
+
 void GSDevice11::SubmitTC4Draw(GSHWDrawConfig& config)
 {
+    const int bloom = tc4wide::bloom.load(std::memory_order_relaxed);
+    GSVertex reduced[4];
+    const GSVertex* vertices = config.verts;
+    ScopedGuard restoreVertices([&]() { config.verts = vertices; });
+    if (bloom && IsTC4BloomLayer(config))
+    {
+        if (bloom == 2)
+            return;
+        // Halve RGB modulation while preserving the original alpha.
+        for (int i = 0; i < 4; ++i)
+        {
+            reduced[i] = vertices[i];
+            reduced[i].RGBAQ.U32[0] = 0xff404040u;
+        }
+        config.verts = reduced;
+    }
+
 	const GSVector2i rtsize = (config.rt ? config.rt : config.ds)->GetSize();
 	GSTexture* colclip_rt = g_gs_device->GetColorClipTexture();
 	GSTexture* draw_rt = config.ps.HasColorROV() ? nullptr : config.rt;
