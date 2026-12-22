@@ -329,8 +329,8 @@ namespace
         } else {
             ImGui::Combo("Window mode", &settings.windowMode, "Borderless\0Fullscreen\0Windowed\0");
         }
-		ImGui::Combo("Resolution", &settings.resolution, "Original\0" "720p\0" "1080p\0" "4K\0" "6x (3840 x 2688)\0");
-		ImGui::Combo("Aspect ratio", &settings.arcadeSafe, "4:3 Original\0" "16:9 Arcade Safe 2\0");
+		ImGui::Combo("Resolution", &settings.resolution, "Original\0" "720p\0" "1080p\0" "4K\0" "6x (3840 x 2688)\0" "2560 x 1080\0" "3440 x 1440\0");
+		ImGui::Combo("Aspect ratio", &settings.arcadeSafe, "4:3 Original\0" "16:9 Arcade Safe 2\0" "21:9 Solo (Preview)\0");
         ImGui::TextDisabled("Display changes apply on resume.");
 		ImGui::Spacing();
 		ImGui::Combo("CRT preset", &settings.crt, [](void*, int index) { return vpn3::crtProfiles[index].label; },

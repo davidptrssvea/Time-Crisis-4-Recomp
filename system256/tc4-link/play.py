@@ -300,7 +300,7 @@ def save_choices(path, choices):
 
 
 def apply_display(home, env, choices):
-    valid = {"cabinet_outputs": ("0", "1"), "border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1"), "resolution": ("original", "720p", "1080p", "4k", "6x")}
+    valid = {"cabinet_outputs": ("0", "1"), "border": ("0", "50", "100", "150"), "window_mode": ("0", "1", "2"), "arcade_safe": ("0", "1", "2"), "resolution": ("original", "720p", "1080p", "4k", "6x", "uw1080", "uw1440")}
     if not choices:
         return
     # A one-time preset, not a persistent override of the pause menu.
@@ -408,7 +408,7 @@ class SessionReport:
                         "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_SHARPNESS", "VPN3_BLOOM", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
                 value = env.get(key, "")
                 if value in (*LANGUAGES, "fit", "fill", "fxaa", "off", "original", "720p", "1080p", "4k",
-                             "6x", "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
+                             "6x", "uw1080", "uw1440", "arcade", "soft", "sharp", "royale", "sd", "dx") or re.fullmatch("[0-9]{1,3}", value):
                     options.append(key.split("_", 1)[1] + "=" + value)
             lines.append("Launch: " + " ".join(options))
             lines.extend(_metrics(home))

@@ -15,13 +15,15 @@ namespace vpn3
         int rasterScale;
     };
 
-    inline constexpr std::array<Resolution, 5> resolutions{{
+    inline constexpr std::array<Resolution, 7> resolutions{{
         {"original", "Original", 640, 448, 1},
         {"720p", "720p", 1280, 720, 2},
         {"1080p", "1080p", 1920, 1080, 3},
         {"4k", "4K", 3840, 2160, 5},
         // Window dimensions stay 16:9. The 6x raster is 3840 x 2688.
         {"6x", "6x (3840 x 2688)", 3840, 2160, 6},
+        {"uw1080", "2560x1080", 2560, 1080, 4},
+        {"uw1440", "3440x1440", 3440, 1440, 5},
     }};
 
     // A shared 4K monitor gives each cabinet only 1920 horizontal pixels.

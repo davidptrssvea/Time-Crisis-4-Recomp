@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <cstdlib>
 #include <cstdint>
 
 namespace tc4wide {
@@ -8,7 +9,17 @@ namespace tc4wide {
 inline std::atomic<int> bloom{0};
 inline std::atomic<bool> requested{false}, active{false};
 inline std::atomic<uint64_t> tick{0}, cameraFrame{0}, epoch{0};
-inline constexpr float horizontalScale = 0.75f;
+// Only the live solo camera expands. Values encode 64:27 and 43:18.
+inline std::atomic<int> soloRatio{16};
+inline void selectRatio(int mode, int width) {
+    const bool solo = !std::getenv("TC4_LINK_LOCAL") && !std::getenv("TC4_SPLIT_SCREEN");
+    soloRatio.store(mode==2 && solo ? (width==3440 ? 43 : 64) : 16);
+}
+inline float horizontalScale() {
+    const int ratio=soloRatio.load();
+    return ratio==64 ? 36.f/64.f : ratio==43 ? 24.f/43.f : .75f;
+}
+inline int presentationRatio() { return active.load()?soloRatio.load():16; }
 // The final encounter has its own phase. Both camera and presentation must
 // agree about this or the aspect and aim will alternate every frame.
 inline constexpr bool gameView(uint32_t stage,uint32_t area,uint32_t phase){
@@ -39,6 +50,6 @@ inline double menuX(double x) {
     return left+(x-a)*(right-left)/(b-a);
 }
 inline float aspect(){
-    return wideOutput() ? 16.0f/9.0f : 4.0f/3.0f;
+    return active.load() ? (4.f/3.f)/horizontalScale() : wideOutput() ? 16.f/9.f : 4.f/3.f;
 }
 }

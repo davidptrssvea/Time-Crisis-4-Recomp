@@ -60,7 +60,8 @@ inline LightgunFrame lightgunFrame(int width, int height, int strength,
     int ratioWidth = lightgunAspectWidth().load(std::memory_order_relaxed))
 {
     const auto split = splitScreen();
-    if ((!strength && split == SplitScreen::Off) || width < 32 || height < 32)
+    const bool ultra=ratioWidth==64 || ratioWidth==43;
+    if ((!strength && !ultra && split == SplitScreen::Off) || width < 32 || height < 32)
         return {};
     const int unit = std::min(width, height);
     const int black = strength ? std::max(1, (unit * (strength == 50 ? 1 : 3) + 50) / 100) : 0;
@@ -68,6 +69,12 @@ inline LightgunFrame lightgunFrame(int width, int height, int strength,
     const int padding = black + white;
     if (split == SplitScreen::Fill)
         return {black, white, padding, padding, width - 2 * padding, height - 2 * padding};
+    if (ultra) {
+        const double ratio=ratioWidth==64 ? 64./27. : 43./18.;
+        const int w=std::min(width-2*padding,int((height-2*padding)*ratio+.5));
+        const int h=int(w/ratio+.5);
+        return {black,white,(width-w)/2,(height-h)/2,w,h};
+    }
     const int ratioHeight = ratioWidth == 4 ? 3 : 9;
     const int scale = std::min((width - 2 * padding) / ratioWidth, (height - 2 * padding) / ratioHeight);
     const int imageWidth = ratioWidth * scale;

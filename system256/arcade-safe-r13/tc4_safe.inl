@@ -250,7 +250,8 @@ bool skip(GSHWDrawConfig& c,std::vector<GSVertex>& local,Submit submit){
  auto area=c.drawarea;
  const auto clip=c.scissor;
  const int scale=std::max(1,(int)std::lround((c.rt?c.rt:c.ds)->GetSize().x*c.cb_vs.vertex_scale.x*8.0));
- const int width=640*scale,edge=width/8;
+ const float sx=tc4wide::horizontalScale();
+ const int width=640*scale,edge=int(std::lround(width*(1.f-sx)*.5f));
  // The far end of the hangar stops at the last wall panel. Continue the
  // same mesh behind that edge. Z=0 with GEQUAL and writes off touches
  // only empty depth, so the fence and every world object take precedence.
@@ -322,10 +323,10 @@ bool skip(GSHWDrawConfig& c,std::vector<GSVertex>& local,Submit submit){
   const bool barricadeFrame=key==0x5123a6c5u || key==0x37f6d1f5u || key==0x24027797u;
   const bool barricadeParts=key==0xd166368du || key==0x140decf0u || key==0x22ec03e7u;
   if((barricadeFrame || barricadeParts) && area.x>=400*scale && area.y<=50*scale)
-      off=52*scale; // In the gap between CONDITIONS and the LIFE panel.
+      off=int(std::lround(edge*52.f/80.f)); // In the gap between CONDITIONS and the LIFE panel.
   const float centre=(float)off/edge*5120.f*v.vertex_scale.x;
-  v.vertex_scale.x*=.75f;v.vertex_offset.x=(v.vertex_offset.x-1.f)*.75f+1.f-.25f*centre;
-  auto map=[&](int a){return off+((a*3)>>2);};
+  v.vertex_scale.x*=sx;v.vertex_offset.x=(v.vertex_offset.x-1.f)*sx+1.f-(1.f-sx)*centre;
+  auto map=[&](int a){return off+int(a*sx);};
   c.scissor.x=map(clip.x);c.scissor.z=map(clip.z+1);
   c.drawarea.x=map(area.x);c.drawarea.z=map(area.z+1);
   return false;

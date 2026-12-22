@@ -34,7 +34,7 @@ if (rdram && sourcePc == 0x197a3cu && targetPc == 0x1a80b0u &&
     const bool wide=game && valid && tc4wide::requested.load(std::memory_order_relaxed);
     if(wide || (valid && tc4wide::active.load(std::memory_order_relaxed)))
     {
-        const float h=read(proj+20)*(wide?tc4wide::horizontalScale:1.0f);
+        const float h=read(proj+20)*(wide?tc4wide::horizontalScale():1.0f);
         const float focal=-2000.f*h;
         // The game tests meshes with a second, 640 x 448 projection.
         // Derive both axes from the same unscaled focal length so repeated
@@ -54,7 +54,7 @@ if (rdram && sourcePc == 0x197a3cu && targetPc == 0x1a80b0u &&
     tc4wide::cameraFrame.store(frame,std::memory_order_relaxed);
     if(tc4wide::active.load(std::memory_order_relaxed)!=wide){
         tc4wide::setActive(wide);
-        vpn3::lightgunAspectWidth().store(wide?16:4);
-        std::fprintf(stderr,"[TC4 display] frame %llu active=%s\n",(unsigned long long)frame,wide?"16:9 Arcade Safe 2":"4:3");
+        vpn3::lightgunAspectWidth().store(wide?tc4wide::presentationRatio():4);
+        std::fprintf(stderr,"[TC4 display] frame %llu active=%s\n",(unsigned long long)frame,wide?(tc4wide::presentationRatio()==16?"16:9 Arcade Safe 2":"21:9 Solo"):"4:3");
     }
 }

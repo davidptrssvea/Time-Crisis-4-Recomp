@@ -16,8 +16,8 @@ import sys
 from tc4_display import PROFILES, read_resolution, read_settings
 
 PREFS = play.ROOT / "system256" / "link-controls.ini"
-ASPECT = (None, "1", "0")
-RES = (None, "original", "720p", "1080p", "4k", "6x", "performance")
+ASPECT = (None, "1", "0", "2")
+RES = (None, "original", "720p", "1080p", "4k", "6x", "performance", "uw1080", "uw1440")
 
 
 # Positions are stored in link-controls.ini. Append new modes to preserve old profiles.
@@ -82,6 +82,70 @@ def apply_theme(root, compact):
 AIRPORT_PNG = ""
 
 
+def _art_file():
+    from pathlib import Path
+    base = os.environ.get("SVEA_ARTWORK") or Path(os.environ["LOCALAPPDATA"]) / "Sveakungen Arcade" / "Artwork" / "tc4"
+    return Path(base) / "launcher.png"
+
+
+def _art_photo(master, width, height, choose=False):
+    """Use Windows' image decoder so portable Python needs no Pillow dependency."""
+    import subprocess
+    import tempfile
+    import tkinter as tk
+    from tkinter import filedialog, messagebox
+    target = _art_file()
+    if choose:
+        source = filedialog.askopenfilename(parent=master, title="Choose launcher artwork",
+                                            filetypes=[("Pictures", "*.png *.jpg *.jpeg *.bmp")])
+        if not source:
+            return None
+    elif target.is_file():
+        source = str(target)
+    else:
+        return None
+    script = r"""
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Drawing
+$src=[Drawing.Image]::FromFile($env:SVEA_SOURCE)
+try {
+    if($env:SVEA_COPY){$src.Save($env:SVEA_COPY,[Drawing.Imaging.ImageFormat]::Png)}
+    $w=[int]$env:SVEA_W
+    $h=[int]$env:SVEA_H
+    $out=[Drawing.Bitmap]::new($w,$h)
+    $g=[Drawing.Graphics]::FromImage($out)
+    $factor=[Math]::Max($w/$src.Width,$h/$src.Height)
+    $a=[int]($src.Width*$factor)
+    $b=[int]($src.Height*$factor)
+    $g.InterpolationMode='HighQualityBicubic'
+    $g.DrawImage($src,[int](($w-$a)/2),[int](($h-$b)/2),$a,$b)
+    $fade=[Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Point]::new(0,0),[Drawing.Point]::new([int]($w*.58),0),[Drawing.Color]::FromArgb(245,10,14,24),[Drawing.Color]::Transparent)
+    $g.FillRectangle($fade,0,0,[int]($w*.58),$h)
+    $g.Dispose()
+    $out.Save($env:SVEA_OUT,[Drawing.Imaging.ImageFormat]::Png)
+}finally{$src.Dispose()}
+"""
+    try:
+        if choose:
+            target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target.parent if choose else None) as temp:
+            rendered = os.path.join(temp, "render.png")
+            copy = os.path.join(temp, "source.png") if choose else ""
+            env = dict(os.environ, SVEA_SOURCE=source, SVEA_COPY=copy, SVEA_W=str(width),
+                       SVEA_H=str(height), SVEA_OUT=rendered)
+            shell = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+            subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script], env=env,
+                           creationflags=subprocess.CREATE_NO_WINDOW, check=True, timeout=20)
+            photo = tk.PhotoImage(master=master, file=rendered)
+            if choose:
+                os.replace(copy, target)
+            return photo
+    except (OSError, tk.TclError, subprocess.SubprocessError):
+        if choose:
+            messagebox.showerror("Artwork", "Could not import that image.", parent=master)
+        return None
+
+
 class StartPage(tk.Canvas):
     """Arcade home view. The existing controls own all session settings."""
     def __init__(self, owner):
@@ -99,6 +163,10 @@ class StartPage(tk.Canvas):
             self.art = photo.subsample(divisor)
         except tk.TclError:
             self.art = None
+        if os.environ.get("SVEA_HIDE_DEFAULTS") == "1":
+            self.art = None
+        self.default_art = self.art
+        self.art = _art_photo(self, self.px(1016), self.px(390)) or self.art
         self.bind("<Motion>", self.hover)
         self.bind("<Leave>", lambda e: self.highlight(-1))
         self.bind("<Button-1>", self.press)
@@ -160,6 +228,14 @@ class StartPage(tk.Canvas):
         self.targets[max(0, self.active)][-1]()
         return "break"
 
+    def change_art(self, reset=False):
+        if reset:
+            _art_file().unlink(missing_ok=True)
+            self.art = self.default_art
+        else:
+            self.art = _art_photo(self, self.px(1016), self.px(390), True) or self.art
+        self.render()
+
     def render(self):
         self.delete("all")
         self.targets = []
@@ -212,6 +288,8 @@ class StartPage(tk.Canvas):
         self.button(312, 12, 162, 48, "▤   Game mode", app.settings)
         self.button(474, 12, 138, 48, "⚙   Settings", app.settings)
         self.button(612, 12, 105, 48, "?   Help", app.help)
+        self.button(719, 12, 112, 48, "Artwork", self.change_art)
+        self.button(831, 12, 128, 48, "Reset art", lambda: self.change_art(True))
         self.button(968, 12, 82, 48, "Quit    ×", app.close)
         self.label(32, 522, "Quick guide", 20, "#ffffff", semi)
         self.button(879, 503, 173, 39, "View controls    ↗", app.controls_view, color=cyan)
@@ -362,9 +440,9 @@ class Launcher:
         row = tk.Frame(area, bg="#061322")
         row.pack(fill="x", pady=(4, 10))
         self.aspect = ttk.Combobox(row, state="readonly", width=25, font=("Segoe UI", 10),
-            values=("Current aspect ratio", "16:9 Arcade Safe 2", "4:3 Original"))
+            values=("Current aspect ratio", "16:9 Arcade Safe 2", "4:3 Original", "21:9 Solo (Preview)"))
         self.res = ttk.Combobox(row, state="readonly", width=24, font=("Segoe UI", 10),
-            values=("Current resolution", "Original", "720p", "1080p", "4K", "6x (3840 x 2688)", "Performance (Original)"))
+            values=("Current resolution", "Original", "720p", "1080p", "4K", "6x (3840 x 2688)", "Performance (Original)", "2560 x 1080", "3440 x 1440"))
         self.aspect.pack(side="left", expand=True, fill="x", padx=(0, 8))
         self.res.pack(side="left", expand=True, fill="x")
         language_row = tk.Frame(area, bg="#061322")
@@ -1049,6 +1127,10 @@ if __name__ == "__main__":
         logo = play.ROOT / "TC4.ico"
         if logo.is_file(): app.iconbitmap(default=str(logo))
         startup = read_settings(PREFS).get("direct_start")
+        if os.environ.get("SVEA_LAUNCH_MODE") == "menu":
+            startup = None
+        elif os.environ.get("SVEA_LAUNCH_MODE") == "direct" and startup not in ("solo", "local"):
+            startup = "solo"
         direct = startup in ("solo", "local") and not ctypes.windll.user32.GetAsyncKeyState(0x10) & 0x8000
         if direct:
             app.withdraw()

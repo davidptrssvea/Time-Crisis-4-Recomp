@@ -13,6 +13,18 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## v0.2.23 · Launcher artwork and ultrawide gameplay
+
+Choose **Artwork** on the launcher home screen to use your own background. You can restore the built-in image without changing your game settings.
+
+### 21:9 ultrawide preview for Solo
+
+Select **21:9 Solo (Preview)** and **2560×1080** or **3440×1440** in the launcher before starting. The camera shows more of the scene on both sides. HUD placement and aiming follow the wider view. Link play keeps its existing framing. Tested in gameplay with simulated input at both sizes. Other stages and physical light guns still need testing.
+
+Use the built-in updater or extract **Time-Crisis-4-Update.zip** into the existing game folder with the game and launcher closed. Use the Windows Setup EXE for a fresh installation.
+
+Game files are not included.
+
 ## Two players, two views
 
 Pick **Local co-op** and the launcher starts two linked game windows. Each player gets their own viewpoint, controls, crosshair and cabinet profile. New local P2 profiles have audio enabled. If an older profile is muted, the launcher offers to turn it on once. Adjust each window separately under **Esc > Audio > Master volume**. Use **Arrange windows** to line them up.

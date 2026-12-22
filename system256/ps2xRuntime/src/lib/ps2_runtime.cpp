@@ -193,7 +193,7 @@ namespace
         settings.dumpHud = vpn3::setting("VPN3_DUMP_HUD", 0, 0, 1) != 0;
         settings.hdUI = vpn3::setting("VPN3_HD_UI", 0, 0, 1) != 0;
         settings.windowMode = tc4WindowMode();
-        settings.arcadeSafe = vpn3::setting("VPN3_ARCADE_SAFE", 0, 0, 1);
+        settings.arcadeSafe = vpn3::setting("VPN3_ARCADE_SAFE", 0, 0, 2);
         settings.guideFocus = vpn3::setting("VPN3_GUIDE_FOCUS", 1, 0, 1) != 0;
         settings.vsync = vpn3::setting("VPN3_VSYNC", 0, 0, 1) != 0;
         settings.sight = vpn3SightFromEnvironment("VPN3_SIGHT", 0);
@@ -4367,7 +4367,7 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
                 frame > tc4wide::cameraFrame.load()+6)) {
             tc4wide::setActive(false);
         }
-        vpn3::lightgunAspectWidth().store(tc4wide::wideOutput()?16:4);
+        vpn3::lightgunAspectWidth().store(tc4wide::wideOutput()?tc4wide::presentationRatio():4);
 
         static const uint64_t coinTick = []
         {
@@ -4871,7 +4871,7 @@ void PS2Runtime::run()
         tc4wide::bloom.store(pauseSettings.bloom, std::memory_order_relaxed);
         tc4ui::dumpHud.store(pauseSettings.dumpHud);
         tc4ui::dumpAllHud.store(pauseSettings.dumpAllHud);
-        tc4wide::requested.store(pauseSettings.arcadeSafe != 0);
+        tc4wide::selectRatio(pauseSettings.arcadeSafe,vpn3::resolutions[pauseSettings.resolution].width); tc4wide::requested.store(pauseSettings.arcadeSafe != 0);
         tc4::guideFocus.store(pauseSettings.guideFocus);
         if (hiddenProbe && std::getenv("TC4_TEST_SETTINGS_DUMP"))
             saveVpn3PauseSettings("loaded-settings.ini", pauseSettings);
@@ -5526,7 +5526,7 @@ void PS2Runtime::run()
                 {
                     bindings = pauseSettings.bindings;
                     if(tc4Cabinet) {
-                        tc4wide::requested.store(pauseSettings.arcadeSafe != 0);
+                        tc4wide::selectRatio(pauseSettings.arcadeSafe,vpn3::resolutions[pauseSettings.resolution].width); tc4wide::requested.store(pauseSettings.arcadeSafe != 0);
                         triggers={};tc4Shoot={};
                         std::fprintf(stderr,"[TC4 display] resume arcade_safe=%d\n",pauseSettings.arcadeSafe);
                     }
