@@ -23,6 +23,12 @@ def test_profiles(root):
                 home, env = launch()
             if local and side == 2:
                 assert env["VPN3_VOLUME_MASTER"] == "100"
+            assert Path(env["VPN3_ARCADE_SRAM"]) == home / 'tc4-backup.bin'
+            backup = Path(env["VPN3_ARCADE_SRAM"])
+            if not backup.exists():
+                backup.write_bytes(bytes([side]) * 32768)
+            launch()
+            assert backup.read_bytes() == bytes([side]) * 32768
             assert ("TC4_UPDATE_NOTICE" in env) == (not local or side == 1)
             if "TC4_UPDATE_NOTICE" in env:
                 assert (home / env["TC4_UPDATE_NOTICE"]).resolve() == base / ".tc4-update-probe"
@@ -202,6 +208,7 @@ def test_reports(root):
     jobs = [(home, {"TC4_LINK_ID": "PRIVATE", "VPN3_RESOLUTION": "4k", "VPN3_AA": "PRIVATE"})]
     (home / "link.log").write_text(
         "PRIVATE /Users/test\n[GS] D3D11: Adapter: NVIDIA GeForce RTX 4070 Ti\n"
+        "[TC4 GS perf] frame=4500 idle_ms=41.72 queue_wait_ms=8.33 ring_wait_ms=0.00\n"
         "[perf] vsync=4500 guest_vps=60.0 host_fps=59.9 black_frames=0 "
         "last_black(tick=0 dispfbp=0x0 srcfbp=0x0) audio_rate=48000 audio_underruns=+2 audio_dropped_frames=+1\n"
         "host=192.168.10.1 PRIVATE\n")
@@ -221,6 +228,7 @@ def test_reports(root):
         assert not report.sample([game], jobs, start+27)
         text, saved = report.last
         assert "P2" in text and "59.9 fps" in text and "4070 Ti" in text and "RAM 300" in text
+        assert "queue wait 8.33" in text and "LOW_LATENCY=0" in text
         assert "PRIVATE" not in text and "192.168" not in text and "Users" not in text
         assert (home/"reports"/saved).read_text(encoding="utf-8").strip() == text
         game.returncode = -1073741819
@@ -230,7 +238,25 @@ def test_reports(root):
         print("PASS: transient vs sustained hang, exit code, privacy and clipboard fallback")
 
 
+def test_loader(home):
+    log = home / "link.log"
+    assert not play.guest_diagnostic(home, 2)
+    for code in (4551, 577, 1260):
+        log.write_text(f"Could not load the locally compiled guest (Win32 {code}).\nPRIVATE")
+        message = play.guest_diagnostic(home, 2)
+        assert "3077" in message and "PRIVATE" not in message and "Smart App Control" in message
+        assert not play.guest_diagnostic(home, 0)
+    assert "3077" in play.guest_diagnostic(home, 0xc0e90002 - (1 << 32))
+    log.write_text("Could not load the locally compiled guest (Win32 126).")
+    assert "3077" not in play.guest_diagnostic(home, 2)
+    log.write_text("unrelated failure")
+    assert not play.guest_diagnostic(home, 2)
+    print("PASS: policy, signature, missing dependency and unrelated exit diagnostics")
+
+
 if __name__ == '__main__':
+    with TemporaryDirectory() as temp:
+        test_loader(Path(temp))
     with TemporaryDirectory() as temp:
         test_reports(Path(temp))
     with TemporaryDirectory() as temp:

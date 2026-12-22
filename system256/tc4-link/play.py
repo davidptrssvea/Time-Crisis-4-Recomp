@@ -100,6 +100,7 @@ def profile(side, local, session_name, controls, *, home=None):
     env.update({"TC4_" + key.upper(): value for key, value in prefs.items()})
     env.update(
         VPN3_PLAY="1",
+        VPN3_ARCADE_SRAM=str(home / "tc4-backup.bin"),
         VPN3_ASPECT_RATIO="4:3",
         VPN3_PAUSE_SETTINGS=str(settings),
         VPN3_SCREENSHOT_DIR=str(home / "screenshots"),
@@ -338,6 +339,31 @@ def _usage(game):
     return text
 
 
+def guest_diagnostic(home, code):
+    # Only use the known loader marker or a direct integrity status. A generic
+    # exit code of 2 also occurs on unrelated failures.
+    error = None
+    if code == 2:
+        try:
+            with (home / "link.log").open("rb") as f:
+                marker = re.search(rb"^Could not load the locally compiled guest \(Win32 (\d{1,10})\)\.", f.read(8192), re.M)
+            if marker:
+                error = int(marker[1])
+        except OSError:
+            pass
+    elif code is not None and code & 0xffffffff == 0xc0e90002:
+        error = 4551
+    if error is None:
+        return ""
+    if error in (4551, 1260, 577, 0xc0e90002):
+        return (f"Windows blocked or could not verify vpn3-guest.dll (error {error}). "
+                "Check Windows Security and the CodeIntegrity Operational log for event 3077. "
+                "Smart App Control or an administrator policy may apply. "
+                "Keep protections enabled. Share the report only. The DLL contains locally recompiled game code.")
+    return (f"Windows could not load vpn3-guest.dll (error {error}). "
+            "Check the installation and its dependencies. Do not share the locally compiled DLL.")
+
+
 def _metrics(home):
     try:
         with (home / "link.log").open("rb") as f:
@@ -348,6 +374,17 @@ def _metrics(home):
         return ["Performance log unavailable"]
     lines = []
     output_log = start.decode("ascii", "replace") + "\n" + tail
+    for marker, message in (
+        ("Restored arcade save from disk", "Cabinet backup loaded"),
+        ("Saved arcade data to disk", "Cabinet backup written"),
+        ("Saving is unavailable for this instance", "Cabinet backup is read-only. Check for another session."),
+        ("Ignored an invalid arcade save file", "Invalid cabinet backup"),
+        ("Could not save arcade data to disk", "Could not write cabinet backup"),
+    ):
+        if "[VPN3 SRAM] " + marker in output_log:
+            lines.append(message)
+    if "[GS] Local Low Latency:" in output_log:
+        lines.append("Local Low Latency: late gun sampling, two-frame queue")
     if "[TC4 OUTPUT] Listening" in output_log:
         lines.append("Cabinet outputs listening")
     if "[TC4 OUTPUT] TCP client connected." in output_log:
@@ -365,6 +402,9 @@ def _metrics(home):
             r"\[perf\] vsync=(\d+) guest_vps=([\d.]+) host_fps=([\d.]+) black_frames=(\d+)"
             r"[^\n]{0,135}?audio_rate=([\d.]+) audio_underruns=\+(\d+) audio_dropped_frames=\+(\d+)", tail))[-6:]:
         lines.append("tick {} | guest {} | host {} fps | black {} | audio {} Hz | underruns +{} | drops +{}".format(*m.groups()))
+    waits = re.findall(r"\[TC4 GS perf\] frame=(\d+) idle_ms=([\d.]+) queue_wait_ms=([\d.]+) ring_wait_ms=([\d.]+)", tail)
+    if waits:
+        lines.append("GS at tick {} (ms per 300 ticks) | idle {} | queue wait {} | ring wait {}".format(*waits[-1]))
     for component in ("game", "gpu"):
         samples = re.findall(r"\[perf-" + component + r"\] vsync=(\d+) (?:swaps|completed)=(\d+) (?:swap|gs)_fps=([\d.]+)", tail)
         if samples:
@@ -402,7 +442,10 @@ class SessionReport:
             code = game.returncode
             state = "running" if code is None else f"exit 0x{code & 0xffffffff:08X}"
             lines.extend(["", f"P{side} | {state}"])
-            options = []
+            diagnostic = guest_diagnostic(home, code)
+            if diagnostic:
+                lines.append(diagnostic)
+            options = ["LOW_LATENCY=" + ("1" if env.get("TC4_LOW_LATENCY") == "1" else "0")]
             for key in ("TC4_GAME_LANGUAGE", "TC4_FREE_PLAY", "TC4_DIFFICULTY", "TC4_LIVES",
                         "TC4_OPERATOR_TEST", "TC4_SPLIT_SCREEN", "VPN3_CABINET_OUTPUTS", "VPN3_RESOLUTION", "VPN3_WINDOW_MODE", "VPN3_ARCADE_SAFE",
                         "VPN3_VSYNC", "VPN3_AA", "VPN3_AF", "VPN3_SHARPNESS", "VPN3_BLOOM", "VPN3_CRT", "VPN3_HD_UI", "VPN3_PLAYER_MODE"):
@@ -515,6 +558,9 @@ def run(mode, controls, address, code, stop, status, tile, display=None, chapter
                 report.snapshot(games, jobs, "Unexpected game exit")
                 if on_report:
                     on_report(report.last, True)
+                for (home, _), exit_code in zip(jobs, exits):
+                    if guest_diagnostic(home, exit_code):
+                        raise RuntimeError("Windows could not load vpn3-guest.dll. See Report for details.")
                 raise RuntimeError("Game exited unexpectedly. Select Report for details.")
             if report_request is not None and report_request.is_set():
                 report_request.clear()

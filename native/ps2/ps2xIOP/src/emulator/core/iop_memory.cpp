@@ -38,6 +38,10 @@ namespace ps2x::iop::detail
         constexpr uint32_t kFpgaStatus = 0x1241C000u;
         constexpr uint16_t kFpgaHandshake = 0x3000u;
         constexpr uint32_t kArcadeSramBase = 0x12500000u;
+        // A49 mirrors a pair of 20-entry rankings (solo and linked).
+        constexpr uint32_t kTc4BankSize = 0x640u;
+        constexpr uint32_t kTc4Scores = 0x250u;
+        constexpr uint32_t kTc4ScoreBytes = 2u * 20u * 24u;
         constexpr uint32_t kVpn3UserBankSize = 0x1C0u;
         constexpr uint32_t kVpn3ScoreTableOffset = 0x12Cu;
         constexpr uint32_t kVpn3ScoreTableSize = 10u * 12u;
@@ -148,12 +152,23 @@ namespace ps2x::iop::detail
             std::fprintf(stderr, "[VPN3 SRAM] Restored arcade save from disk\n");
         }
         else
+        {
+            // Keep a malformed file available for manual recovery.
+            m_arcadeSramLock.reset();
             std::fprintf(stderr, "[VPN3 SRAM] Ignored an invalid arcade save file\n");
+        }
     }
 
     bool IopMemory::flushArcadeSram()
     {
         if (!m_arcadeSramDirty || !m_arcadeSramLock)
+            return true;
+
+        // A49 updates its two copies in separate transactions. Wait until
+        // the ranking tables agree before replacing the last good save.
+        if (std::getenv("TC4_SUPER_SYSTEM256") &&
+            std::memcmp(m_arcadeSram.data() + kTc4Scores, m_arcadeSram.data() + kTc4BankSize + kTc4Scores,
+                        kTc4ScoreBytes) != 0)
             return true;
 
         // The lock covers the full session so another process cannot overwrite a
@@ -679,10 +694,13 @@ namespace ps2x::iop::detail
             const uint32_t address = (phys - kArcadeSramBase) / 2u;
             auto &byte = m_arcadeSram[address];
             const auto updated = static_cast<uint8_t>(value);
-            // Bookkeeping is updated continuously. Only commit when the ranking in
-            // either of the two mirrored user banks changes.
-            m_arcadeSramDirty |= byte != updated && address < 2u * kVpn3UserBankSize &&
-                address % kVpn3UserBankSize - kVpn3ScoreTableOffset < kVpn3ScoreTableSize;
+            // Cabinet bookkeeping changes even during normal gameplay.
+            // Only persist a ranking update, after the RPC has finished.
+            static const bool tc4 = std::getenv("TC4_SUPER_SYSTEM256") != nullptr;
+            const auto bank = tc4 ? kTc4BankSize : kVpn3UserBankSize;
+            const auto first = tc4 ? kTc4Scores : kVpn3ScoreTableOffset;
+            const auto bytes = tc4 ? kTc4ScoreBytes : kVpn3ScoreTableSize;
+            m_arcadeSramDirty |= byte != updated && address < 2u * bank && address % bank - first < bytes;
             byte = updated;
             return;
         }

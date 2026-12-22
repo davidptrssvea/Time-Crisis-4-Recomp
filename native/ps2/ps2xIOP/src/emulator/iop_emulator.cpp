@@ -128,7 +128,11 @@ namespace ps2x::iop::detail
             // The System 256 cabinet shares the FPGA and JVS register window.
             if (std::getenv("TC4_TEST_ARCADE_IO") &&
                 (std::getenv("TC4_SUPER_SYSTEM256") || std::getenv("TC4_TEST_SYSTEM246_MAP")))
+            {
                 memory.enableSystem246();
+                if (std::getenv("TC4_SUPER_SYSTEM256"))
+                    memory.mountArcadeSramSave();
+            }
             lastMcDetect.reset();
             attachMemoryCard();
             kernel.reset();

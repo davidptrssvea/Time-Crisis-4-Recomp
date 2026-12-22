@@ -54,7 +54,8 @@ static const Vpn3GuestApi guestApi{
             }
         }
         static unsigned soundCount = 0;
-        const bool interesting = (target == 0x11af80 || target == 0x11b0d8 || target == 0x11b030 ||
+        static const bool traceAudio = std::getenv("TC4_TRACE_EE_AUDIO") != nullptr;
+        const bool interesting = traceAudio && soundCount < 1500 && (target == 0x11af80 || target == 0x11b0d8 || target == 0x11b030 ||
                                  target == 0x1112c8 || target == 0x1114a8 ||
                                  source == 0x26c25c || source == 0x26c2b0 || target == 0x24c770 || target == 0x1a6630 || target == 0x1a5e40 || source == 0x1a6690 || source == 0x23ec88 || target == 0x1a57f0 || target == 0x265460 || target == 0x26b530 ||
                                  source == 0x23e9a0 || source == 0x23ec18 || (source >= 0x25f600 && source < 0x25fa00) || (source >= 0x25ae40 && source < 0x25af50)) && soundCount++ < 1500;
@@ -62,7 +63,7 @@ static const Vpn3GuestApi guestApi{
             std::fprintf(stderr,"[EE audio] call at %08x to %08x a0=%08x a1=%08x a2=%08x a3=%08x t0=%08x t1=%08x\n",
                          source,target,getRegU32(ctx,4),getRegU32(ctx,5),getRegU32(ctx,6),
                          getRegU32(ctx,7),getRegU32(ctx,8),getRegU32(ctx,9));
-        if (source == 0x25f814u)
+        if (traceAudio && source == 0x25f814u)
         {
             char path[128]{};
             const uint32_t address = getRegU32(ctx, 4);
@@ -90,7 +91,7 @@ static const Vpn3GuestApi guestApi{
         const bool dispatched = runtime->dispatchGuestBranch(ram, ctx, target, source, next,
                                             static_cast<PS2Runtime::GuestBranchKind>(kind), label);
 
-        if (source == 0x26c25c && dispatched)
+        if (traceAudio && source == 0x26c25c && dispatched)
         {
             const uint32_t base = runtime->Load32(ram,ctx,getRegU32(ctx,28) - 0x77ec);
             const uint32_t flag = runtime->Load32(ram,ctx,base + 0x9c);

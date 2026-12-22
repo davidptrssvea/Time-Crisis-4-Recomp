@@ -13,6 +13,14 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## v0.2.25 · High scores and local co-op
+
+**Rankings.** Finish name entry and confirm **OK**. When the cabinet updates its rankings, the game saves them in `tc4-backup.bin` inside the current profile under `system256`. Solo uses `local-play`. Local co-op uses `link-local-1` and `link-local-2`. LAN uses `link-lan-1` or `link-lan-2`. Keep the matching file with each profile when moving a portable installation. Scores lost in older versions cannot be recovered. The original arcade files stay untouched.
+
+**Local Low Latency.** Both players keep the late input sample. Local co-op now allows two queued frames to reduce stalls when both windows share a GPU. Solo and LAN keep the shorter queue. If you see slowdown, select **Report** while it happens. The report now shows the Low Latency setting and graphics queue wait times for each cabinet.
+
+**Windows launch errors.** If Windows blocks `vpn3-guest.dll`, check the error in **Report** and look for event 3077 under **Event Viewer → Applications and Services Logs → Microsoft → Windows → CodeIntegrity → Operational**. The installer builds this DLL from your game on your PC. Keep it private. Share only the report and the policy name. See [Microsoft's Smart App Control FAQ](https://support.microsoft.com/en-gb/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
+
 ## v0.2.24 · Windowed launcher and settings artwork
 
 The launcher and settings now share a centered, regular window. You can bring other apps in front of it. Your in-game display mode stays independent.
@@ -69,7 +77,7 @@ Pick **Local co-op** and the launcher starts two linked game windows. Each playe
 
 **Two guns on one screen.** Open **Local co-op → Split-screen & guns... → Use recommended Sinden setup** for Raw Input, 4:3 and Fill with the in-game borders off. Start local co-op to save. Use your desktop tracking border and calibrate for each half of the screen.
 
-**Low Latency.** Check **Low Latency** in the launcher and start the game to save it. Hold Shift at startup if you use Direct Start. This optional setting samples aim, trigger and pedal together later in each gameplay tick and shortens the rendering queue. It applies to both local players. VSync stays as configured. In a 60 Hz Stage 1 test, simulated pistol shots registered in two ticks instead of four. Actual trigger-to-screen latency also depends on your controller and display. Turn this off if you notice uneven frame pacing or prefer the original aim smoothing.
+**Low Latency.** Check **Low Latency** in the launcher and start the game to save it. Hold Shift at startup if you use Direct Start. This optional setting samples aim, trigger and pedal together later in each gameplay tick and shortens the rendering queue in Solo and LAN. Both local players use late sampling with the standard graphics queue. VSync stays as configured. In a 60 Hz Stage 1 test, simulated pistol shots registered in two ticks instead of four. Actual trigger-to-screen latency also depends on your controller and display. Turn this off if you notice uneven frame pacing or prefer the original aim smoothing.
 
 **Steam Deck and lower-powered PCs.** Choose **Performance (Original)** in the launcher resolution menu. It saves the original render resolution, disables sharpening, FXAA, anisotropic filtering and CRT effects, and turns on the FPS counter. Your aspect ratio stays selectable. Try **4:3 Original** if the game still slows down. Adjust individual settings in the pause menu afterwards.
 

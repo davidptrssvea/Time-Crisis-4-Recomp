@@ -181,7 +181,13 @@ namespace ps2x::hardware_gs
         config.nativeScaling = 0;
         config.vertexShaderExpand = false;
         const char* latency = std::getenv("TC4_LOW_LATENCY");
-        config.maxQueuedFrames = latency && std::string_view(latency) == "1" ? 1 : 2;
+        // Two local swap chains share a GPU. Preserve late gun sampling
+        // without serializing both cabinets on a one-frame present queue.
+        const bool local = std::getenv("TC4_LINK_LOCAL") != nullptr;
+        const bool low = latency && std::string_view(latency) == "1";
+        config.maxQueuedFrames = low && !local ? 1 : 2;
+        if (low && local)
+            std::fprintf(stderr, "[GS] Local Low Latency: late gun sampling, two-frame queue\n");
         const vpn3::Resolution &resolution = vpn3::selectedResolution();
         config.upscale = vpn3::rasterForSession(resolution);
         config.casSharpness = vpn3::sharpness();

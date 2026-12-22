@@ -253,7 +253,7 @@ bool GSDevice11::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
 
 	// This device belongs to one cabinet. Keep the driver's default unless opted in.
 	const char* latency = std::getenv("TC4_LOW_LATENCY");
-	if (latency && std::string_view(latency) == "1")
+	if (latency && std::string_view(latency) == "1" && !std::getenv("TC4_LINK_LOCAL"))
 	{
 		wil::com_ptr_nothrow<IDXGIDevice1> pacing;
 		if (m_dev.try_query_to(&pacing) && SUCCEEDED(pacing->SetMaximumFrameLatency(1)))

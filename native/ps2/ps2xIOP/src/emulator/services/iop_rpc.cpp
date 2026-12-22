@@ -461,7 +461,9 @@ namespace ps2x::iop::detail
             returnPointer = server.buffer;
         // ACIOPME has finished copying a cabinet backup bank to SRAM. Commit
         // before reporting completion so a confirmed score survives immediate exit.
-        if (request.sid == 0x76500001u && request.function == 3u && returnPointer != 0u &&
+        // System 256 uses queued transfers (function 2). The SRAM dirty
+        // flag distinguishes a completed write from a read or a JVS poll.
+        if (request.sid == 0x76500001u && (request.function == 3u || request.function == 2u) && returnPointer != 0u &&
             m_memory.read32(returnPointer) == 0u && !m_memory.flushArcadeSram())
             m_host.log(LogLevel::Warning, "[VPN3 SRAM] Could not save arcade data to disk");
         if (traceRequest)

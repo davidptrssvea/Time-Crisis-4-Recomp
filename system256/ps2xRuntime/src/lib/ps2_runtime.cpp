@@ -2617,476 +2617,482 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
     }
     ctx->pc = targetPc;
     const bool isCall = (kind == GuestBranchKind::DirectCall || kind == GuestBranchKind::IndirectCall);
-    static const bool vpn3Arcade = std::getenv("VPN3_IOPRP_PROBE") != nullptr;
-    if (vpn3Arcade && kind == GuestBranchKind::IndirectCall && sourcePc == 0x18EC4Cu && targetPc == 0x0C000040u)
-    {
-        const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        if (task <= PS2_RAM_SIZE - 16u && readVpn3Word(rdram, task) == 0x1901D0u &&
-            readVpn3Word(rdram, task + 8u) == 0x100u && readVpn3Word(rdram, task + 12u) == 0x25000040u)
-        {
-            // This damaged SystemTask2 record has data in its optional close callback slot.
-            // Continue with TaskClose's own cleanup instead of dispatching it as code.
-            std::fprintf(stderr, "[VPN3] Recovered invalid task close callback at frame=%llu\n",
-                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-            ctx->pc = fallthroughPc;
-            return true;
-        }
-    }
-    constexpr uint32_t cabinetDifficulty = 0x423908u;
-    constexpr uint32_t cabinetBackupRequested = 0x423AC2u;
-    if (vpn3Arcade && isCall && sourcePc == 0x7B6590u && targetPc == 0x1AE410u)
-    {
-        // NameEntryLoop has just written the confirmed initials. Request the same
-        // cabinet backup that the game processes at its next synchronization.
-        constexpr uint16_t requested = 1u;
-        std::memcpy(rdram + cabinetBackupRequested, &requested, sizeof(requested));
-    }
-    if (vpn3Arcade && isCall && targetPc == 0x19A230u)
-    {
-        // PowerOnInitComm copies the cabinet option into the gameplay settings.
-        // The operator menu stores presets AÃ¢â‚¬â€œI as the even values from 0 to 16.
-        static const char *preset = std::getenv("VPN3_DIFFICULTY");
-        if (preset && preset[0] >= 'A' && preset[0] <= 'I' && preset[1] == '\0')
-            rdram[cabinetDifficulty] = static_cast<uint8_t>((preset[0] - 'A') * 2);
-    }
-    static const bool traceDifficulty = std::getenv("VPN3_HIDDEN_PROBE") && std::getenv("VPN3_TRACE_DIFFICULTY");
-    if (vpn3Arcade && isCall && traceDifficulty && (sourcePc == 0x19A258u || sourcePc == 0x783878u))
-    {
-        const uint32_t gp = getRegU32(ctx, 28);
-        const uint32_t cached = readVpn3Word(rdram, gp - 0x7324u) & 0xFFFFu;
-        if (sourcePc == 0x19A258u)
-            std::fprintf(stderr, "[VPN3 DIFFICULTY] cabinet=%u cached=%u\n", rdram[cabinetDifficulty], cached);
-        else if ((readVpn3Word(rdram, 0x3CC264u) & 0xFFFFu) == 6u)
-        {
-            static unsigned tracedEnemies = 0;
-            if (tracedEnemies++ < 8u)
-            {
-                const uint32_t actor = readVpn3Word(rdram, getRegU32(ctx, 29) + 0x4Cu);
-                const uint32_t kind = readVpn3Word(rdram, actor + 0x5Cu) & 0xFFFFu;
-                const uint32_t health = readVpn3Word(rdram, actor + 0x14u) >> 16;
-                std::fprintf(stderr, "[VPN3 DIFFICULTY] zombie kind=%u cached=%u health=%u\n", kind, cached, health);
-            }
-        }
-    }
-    static const float wideScale = vpn3::selectedAspect() / vpn3::arcadeAspect;
-    if (vpn3Arcade && wideScale != 1.0f && isCall)
-    {
-        // Widen the 3D projection and preserve the proportions of the 2D sprites.
-        if (targetPc == 0x1775C0u || targetPc == 0x178940u)
-            ctx->f[12] *= wideScale;
-        // The shot ray and sight translation are calculated separately from nlPerspective.
-        if (targetPc == 0x197CB0u || (sourcePc == 0x1B03E4u && targetPc == 0x17B230u))
-            ctx->f[12] *= wideScale;
-        // bulletConst builds the flash and tracer separately from Ent_ShotRay.
-        // Scale the flash angle and its camera-space translation in bullet().
-        if ((sourcePc == 0x1B0890u && targetPc == 0x193350u) ||
-            (sourcePc == 0x1B0B00u && targetPc == 0x17B230u))
-            ctx->f[12] *= wideScale;
-        if (sourcePc == 0x1B0950u && targetPc == 0x17A640u)
-        {
-            const uint32_t point = getRegU32(ctx, 4) & PS2_RAM_MASK;
-            float x = 0.0f;
-            if (point <= PS2_RAM_SIZE - sizeof(x))
-            {
-                std::memcpy(&x, rdram + point, sizeof(x));
-                x *= wideScale;
-                std::memcpy(rdram + point, &x, sizeof(x));
-            }
-        }
-        // GameScreenPut and MaskScreen use a flat black model for the film bars and fades.
-        const bool maskScale = (sourcePc >= 0x1ADDD0u && sourcePc < 0x1AE410u) || sourcePc == 0x1AE470u;
-        if (targetPc == 0x17B0F4u && maskScale)
-            ctx->f[12] *= wideScale;
-    }
-    // The chapter 2 transformation's face modifier writes outside its mesh
-    // data, corrupting both BS2MOD and the renderer's model packets. Keep the
-    // current face for these two calls in CtrlPre__15TBoss2TransformFv.
-    if (vpn3Arcade && isCall && targetPc == 0x19B290u &&
-        (sourcePc == 0x821888u || sourcePc == 0x8218D4u) &&
-        readVpn3Word(rdram, 0x814800u) == 0x336F574Du && readVpn3Word(rdram, 0x814804u) == 3u)
-    {
-        static bool reported = false;
-        if (!reported)
-        {
-            reported = true;
-            std::fprintf(stderr, "[VPN3 FACE] retaining the mesh during the chapter 2 boss transformation\n");
-        }
-        ctx->pc = fallthroughPc;
-        return true;
-    }
-    if (vpn3Arcade && isCall && sourcePc == 0x18E58Cu && targetPc == 0x1A4690u)
-        reportVpn3AllocationFailure(rdram, ctx, m_eeScheduler->currentVSyncTick());
-    static const bool traceHeap = std::getenv("VPN3_TRACE_HEAP") != nullptr;
-    if (traceHeap && targetPc == 0x190080u && isCall)
-        std::fprintf(stderr, "[VPN3 heap] game arena=0x%x..0x%x\n", getRegU32(ctx, 4), getRegU32(ctx, 5));
-    if (traceHeap && targetPc == 0x18E140u && isCall)
-        std::fprintf(stderr, "[VPN3 heap] init caller=%x end=%x host-base=%x host-end=%x sp=%x frame=%llu\n", sourcePc,
-                     readVpn3Word(rdram, getRegU32(ctx, 28) - 0x7C50u),
-                     guestHeapBase(), guestHeapEnd(), getRegU32(ctx, 29),
-                     static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-    if (traceHeap && targetPc == 0x18E520u && isCall && getRegU32(ctx, 4) >= 0x20000u)
-        std::fprintf(stderr, "[VPN3 heap] allocation caller=%x bytes=%x frame=%llu\n", sourcePc, getRegU32(ctx, 4),
-                     static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-    static const bool testKeepLives = std::getenv("VPN3_HIDDEN_PROBE") && std::getenv("VPN3_TEST_KEEP_LIVES");
-    if (testKeepLives && targetPc == 0x1AF520u && isCall && (readVpn3Word(rdram, 0x3CC264u) & 0xFFFFu) == 6u)
-    {
-        const uint32_t player = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        const uint32_t state = readVpn3Word(rdram, player + 0x2020u) & PS2_RAM_MASK;
-        if (state >= 0x140000u && state <= PS2_RAM_SIZE - 0x14u && readVpn3Word(rdram, state + 0x10u) <= 1u)
-        {
-            constexpr uint32_t lives = 3u;
-            std::memcpy(rdram + state + 0x10u, &lives, sizeof(lives));
-        }
-    }
     static const bool traceBufram = std::getenv("VPN3_TRACE_BUFRAM") != nullptr;
-    static const bool traceTitle = std::getenv("VPN3_TRACE_SYNC") != nullptr;
-    static bool sawAttractLogo = false;
-    if (traceTitle && !sawAttractLogo && targetPc == 0x774720u)
+    // Keep the shared scheduler and dispatch below. The legacy title's
+    // practice, HUD and audio hooks never apply to System 256 branches.
+    static const bool system256 = std::getenv("TC4_SUPER_SYSTEM256") != nullptr;
+    if (!system256)
     {
-        sawAttractLogo = true;
-        std::fprintf(stderr, "[VPN3] native attract title actor entered\n");
-    }
-    static const bool traceShot = std::getenv("VPN3_SMOKE_PLAY") != nullptr;
-    static const bool traceStage = std::getenv("VPN3_TRACE_STAGE") != nullptr;
-    static const bool traceAudio = std::getenv("VPN3_TRACE_AUDIO") != nullptr;
-    if (vpn3Arcade && isCall && targetPc == 0x1674B0u)
-    {
-        const uint32_t handle = getRegU32(ctx, 4);
-        Vpn3StreamVolume *stream = nullptr;
-        if (handle != 0u && handle == readVpn3Word(rdram, vpn3Music.handleSlot))
-            stream = &vpn3Music;
-        else if (handle != 0u && handle == readVpn3Word(rdram, vpn3Voice.handleSlot))
-            stream = &vpn3Voice;
-        if (stream)
+        static const bool vpn3Arcade = std::getenv("VPN3_IOPRP_PROBE") != nullptr;
+        if (vpn3Arcade && kind == GuestBranchKind::IndirectCall && sourcePc == 0x18EC4Cu && targetPc == 0x0C000040u)
         {
-            const int volume = std::clamp(static_cast<int32_t>(getRegU32(ctx, 5)), -999, 0);
-            stream->lastHandle = handle;
-            stream->guestVolume = volume;
-            stream->appliedAttenuation = stream->attenuation.load(std::memory_order_relaxed);
-            const int adjusted = std::max(-999, volume + stream->appliedAttenuation);
-            if (stream->appliedAttenuation != 0)
-                SET_GPR_S32(ctx, 5, adjusted);
-            if (traceAudio && stream->appliedAttenuation != 0)
-                std::fprintf(stderr, "[VPN3 MIX] stream=%s volume=%d -> %d\n",
-                             stream == &vpn3Music ? "music" : "voice", volume, adjusted);
-        }
-    }
-    if (traceAudio && isCall)
-    {
-        const char *request = nullptr;
-        switch (targetPc)
-        {
-        case 0x1B7240u: request = "music"; break;
-        case 0x1B7320u:
-        case 0x1B7390u: request = "voice"; break;
-        case 0x1B7410u:
-        case 0x1B7480u: request = "sound-sequence"; break;
-        }
-        static unsigned soundRequests = 0;
-        if (request && soundRequests++ < 60u)
-            std::fprintf(stderr, "[VPN3 AUDIO] %s id=%u caller=%08x frame=%llu\n",
-                         request, getRegU32(ctx, 5), sourcePc,
-                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-    }
-    static const int testChapter = [] {
-        const char* value = std::getenv("VPN3_HIDDEN_PROBE") ? std::getenv("VPN3_TEST_CHAPTER") : nullptr;
-        return value && value[0] >= '1' && value[0] <= '6' && value[1] == '\0' ? value[0] - '0' : 0;
-    }();
-    static const int startingChapter = vpn3PracticeChapter() ? vpn3PracticeChapter() : testChapter;
-    static bool selectedStartingChapter = false;
-    if (sourcePc == 0x79950Cu && targetPc == 0x799D70u && !selectedStartingChapter && startingChapter)
-    {
-        const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
-        if (gp >= 0x7334u)
-        {
-            rdram[gp - 0x7334u] = static_cast<uint8_t>(startingChapter - 1);
-            selectedStartingChapter = true;
-        }
-    }
-    static const bool testChapterThreeFirstRoute = vpn3RouteProbe() && std::getenv("VPN3_TEST_CH3_FIRST_ROUTE");
-    static const uint32_t practiceRoute = [] {
-        if (vpn3PracticeChapter() == 3)
-        {
-            if (vpn3PracticeEntry() == "route-a")
-                return 0x01FD0274u;
-            if (vpn3PracticeEntry() == "route-b")
-                return 0x01FD1F54u;
-        }
-        return testChapterThreeFirstRoute ? 0x01FD0274u : 0u;
-    }();
-    static bool bossSceneSelected = false;
-    if (const auto *checkpoint = targetPc == 0x7981B0u && getRegU32(ctx, 31) == 0x7972ECu && !bossSceneSelected
-            ? vpn3BossPracticeCheckpoint() : nullptr;
-        checkpoint)
-    {
-        constexpr uint32_t eventTable = 0x01FC0000u;
-        const uint32_t chapter = static_cast<uint32_t>(vpn3PracticeChapter());
-        const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
-        const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        if (gp >= 0x7334u && task <= PS2_RAM_SIZE - 16u && rdram[gp - 0x7334u] + 1u == chapter)
-        {
-            const uint32_t phases = readVpn3Word(rdram, eventTable + (chapter - 1u) * 4u);
-            const uint32_t opening = readVpn3Word(rdram, readVpn3Word(rdram, phases));
-            const uint32_t phaseEvents = readVpn3Word(rdram, phases + checkpoint->phase * 4u);
-            const uint32_t entry = readVpn3Word(rdram, phaseEvents + checkpoint->event * 4u);
-            if (readVpn3Word(rdram, task + 12u) == opening && entry == checkpoint->entry)
+            const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            if (task <= PS2_RAM_SIZE - 16u && readVpn3Word(rdram, task) == 0x1901D0u &&
+                readVpn3Word(rdram, task + 8u) == 0x100u && readVpn3Word(rdram, task + 12u) == 0x25000040u)
             {
-                const auto setupBytes = static_cast<uint32_t>(checkpoint->setup.size_bytes());
-                const uint32_t tailBytes = checkpoint->tailWords * sizeof(uint32_t);
-                const uint32_t start = guestMalloc(setupBytes + tailBytes, 16u);
-                if (start)
+                // This damaged SystemTask2 record has data in its optional close callback slot.
+                // Continue with TaskClose's own cleanup instead of dispatching it as code.
+                std::fprintf(stderr, "[VPN3] Recovered invalid task close callback at frame=%llu\n",
+                             static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+                ctx->pc = fallthroughPc;
+                return true;
+            }
+        }
+        constexpr uint32_t cabinetDifficulty = 0x423908u;
+        constexpr uint32_t cabinetBackupRequested = 0x423AC2u;
+        if (vpn3Arcade && isCall && sourcePc == 0x7B6590u && targetPc == 0x1AE410u)
+        {
+            // NameEntryLoop has just written the confirmed initials. Request the same
+            // cabinet backup that the game processes at its next synchronization.
+            constexpr uint16_t requested = 1u;
+            std::memcpy(rdram + cabinetBackupRequested, &requested, sizeof(requested));
+        }
+        if (vpn3Arcade && isCall && targetPc == 0x19A230u)
+        {
+            // PowerOnInitComm copies the cabinet option into the gameplay settings.
+            // The operator menu stores presets AÃ¢â‚¬â€œI as the even values from 0 to 16.
+            static const char *preset = std::getenv("VPN3_DIFFICULTY");
+            if (preset && preset[0] >= 'A' && preset[0] <= 'I' && preset[1] == '\0')
+                rdram[cabinetDifficulty] = static_cast<uint8_t>((preset[0] - 'A') * 2);
+        }
+        static const bool traceDifficulty = std::getenv("VPN3_HIDDEN_PROBE") && std::getenv("VPN3_TRACE_DIFFICULTY");
+        if (vpn3Arcade && isCall && traceDifficulty && (sourcePc == 0x19A258u || sourcePc == 0x783878u))
+        {
+            const uint32_t gp = getRegU32(ctx, 28);
+            const uint32_t cached = readVpn3Word(rdram, gp - 0x7324u) & 0xFFFFu;
+            if (sourcePc == 0x19A258u)
+                std::fprintf(stderr, "[VPN3 DIFFICULTY] cabinet=%u cached=%u\n", rdram[cabinetDifficulty], cached);
+            else if ((readVpn3Word(rdram, 0x3CC264u) & 0xFFFFu) == 6u)
+            {
+                static unsigned tracedEnemies = 0;
+                if (tracedEnemies++ < 8u)
                 {
-                    // Let the guest loader recreate the resources present at this checkpoint.
-                    // Finish on NEXTEV, or execute the end of the current event first.
-                    std::memcpy(rdram + start, checkpoint->setup.data(), setupBytes);
-                    if (tailBytes)
-                        std::memcpy(rdram + start + setupBytes, rdram + checkpoint->tail, tailBytes);
-                    bossSceneSelected = true;
-                    rdram[gp - 0x7330u] = checkpoint->phase;
-                    rdram[gp - 0x732Cu] = checkpoint->event - (tailBytes ? 0u : 1u);
-                    std::memcpy(rdram + task + 12u, &start, sizeof(start));
-                    std::fprintf(stderr, "[VPN3 BOSS] chapter=%u phase=%u scene=%08x frame=%llu\n",
-                                 chapter, checkpoint->phase, tailBytes ? checkpoint->tail : entry,
-                                 static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+                    const uint32_t actor = readVpn3Word(rdram, getRegU32(ctx, 29) + 0x4Cu);
+                    const uint32_t kind = readVpn3Word(rdram, actor + 0x5Cu) & 0xFFFFu;
+                    const uint32_t health = readVpn3Word(rdram, actor + 0x14u) >> 16;
+                    std::fprintf(stderr, "[VPN3 DIFFICULTY] zombie kind=%u cached=%u health=%u\n", kind, cached, health);
                 }
             }
         }
-    }
-    if (practiceRoute && targetPc == 0x7981D0u &&
-        readVpn3Word(rdram, getRegU32(ctx, 4) + 12u) == 0x01FD5940u)
-    {
-        // Exercise the alternate chapter 3 route using the game's own branch table.
-        const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
-        if (gp >= 0x7334u && rdram[gp - 0x7334u] == 2u)
+        static const float wideScale = vpn3::selectedAspect() / vpn3::arcadeAspect;
+        if (vpn3Arcade && wideScale != 1.0f && isCall)
         {
-            const uint32_t currentPhase = rdram[gp - 0x7330u];
-            const uint32_t branch = readVpn3Word(rdram, 0x806EA8u) + currentPhase * 8u;
-            const uint32_t eventTable = readVpn3Word(rdram, 0x01FC0008u);
-            if ((readVpn3Word(rdram, branch) & 0xFFFFu) == 1u)
+            // Widen the 3D projection and preserve the proportions of the 2D sprites.
+            if (targetPc == 0x1775C0u || targetPc == 0x178940u)
+                ctx->f[12] *= wideScale;
+            // The shot ray and sight translation are calculated separately from nlPerspective.
+            if (targetPc == 0x197CB0u || (sourcePc == 0x1B03E4u && targetPc == 0x17B230u))
+                ctx->f[12] *= wideScale;
+            // bulletConst builds the flash and tracer separately from Ent_ShotRay.
+            // Scale the flash angle and its camera-space translation in bullet().
+            if ((sourcePc == 0x1B0890u && targetPc == 0x193350u) ||
+                (sourcePc == 0x1B0B00u && targetPc == 0x17B230u))
+                ctx->f[12] *= wideScale;
+            if (sourcePc == 0x1B0950u && targetPc == 0x17A640u)
             {
-                for (uint8_t choice = 0; choice < 3u; ++choice)
+                const uint32_t point = getRegU32(ctx, 4) & PS2_RAM_MASK;
+                float x = 0.0f;
+                if (point <= PS2_RAM_SIZE - sizeof(x))
                 {
-                    const uint32_t phase = rdram[(branch + 2u + choice * 2u) & PS2_RAM_MASK];
-                    const uint32_t events = readVpn3Word(rdram, eventTable + phase * 4u);
-                    if (readVpn3Word(rdram, events + 4u) == practiceRoute)
+                    std::memcpy(&x, rdram + point, sizeof(x));
+                    x *= wideScale;
+                    std::memcpy(rdram + point, &x, sizeof(x));
+                }
+            }
+            // GameScreenPut and MaskScreen use a flat black model for the film bars and fades.
+            const bool maskScale = (sourcePc >= 0x1ADDD0u && sourcePc < 0x1AE410u) || sourcePc == 0x1AE470u;
+            if (targetPc == 0x17B0F4u && maskScale)
+                ctx->f[12] *= wideScale;
+        }
+        // The chapter 2 transformation's face modifier writes outside its mesh
+        // data, corrupting both BS2MOD and the renderer's model packets. Keep the
+        // current face for these two calls in CtrlPre__15TBoss2TransformFv.
+        if (vpn3Arcade && isCall && targetPc == 0x19B290u &&
+            (sourcePc == 0x821888u || sourcePc == 0x8218D4u) &&
+            readVpn3Word(rdram, 0x814800u) == 0x336F574Du && readVpn3Word(rdram, 0x814804u) == 3u)
+        {
+            static bool reported = false;
+            if (!reported)
+            {
+                reported = true;
+                std::fprintf(stderr, "[VPN3 FACE] retaining the mesh during the chapter 2 boss transformation\n");
+            }
+            ctx->pc = fallthroughPc;
+            return true;
+        }
+        if (vpn3Arcade && isCall && sourcePc == 0x18E58Cu && targetPc == 0x1A4690u)
+            reportVpn3AllocationFailure(rdram, ctx, m_eeScheduler->currentVSyncTick());
+        static const bool traceHeap = std::getenv("VPN3_TRACE_HEAP") != nullptr;
+        if (traceHeap && targetPc == 0x190080u && isCall)
+            std::fprintf(stderr, "[VPN3 heap] game arena=0x%x..0x%x\n", getRegU32(ctx, 4), getRegU32(ctx, 5));
+        if (traceHeap && targetPc == 0x18E140u && isCall)
+            std::fprintf(stderr, "[VPN3 heap] init caller=%x end=%x host-base=%x host-end=%x sp=%x frame=%llu\n", sourcePc,
+                         readVpn3Word(rdram, getRegU32(ctx, 28) - 0x7C50u),
+                         guestHeapBase(), guestHeapEnd(), getRegU32(ctx, 29),
+                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+        if (traceHeap && targetPc == 0x18E520u && isCall && getRegU32(ctx, 4) >= 0x20000u)
+            std::fprintf(stderr, "[VPN3 heap] allocation caller=%x bytes=%x frame=%llu\n", sourcePc, getRegU32(ctx, 4),
+                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+        static const bool testKeepLives = std::getenv("VPN3_HIDDEN_PROBE") && std::getenv("VPN3_TEST_KEEP_LIVES");
+        if (testKeepLives && targetPc == 0x1AF520u && isCall && (readVpn3Word(rdram, 0x3CC264u) & 0xFFFFu) == 6u)
+        {
+            const uint32_t player = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            const uint32_t state = readVpn3Word(rdram, player + 0x2020u) & PS2_RAM_MASK;
+            if (state >= 0x140000u && state <= PS2_RAM_SIZE - 0x14u && readVpn3Word(rdram, state + 0x10u) <= 1u)
+            {
+                constexpr uint32_t lives = 3u;
+                std::memcpy(rdram + state + 0x10u, &lives, sizeof(lives));
+            }
+        }
+        static const bool traceTitle = std::getenv("VPN3_TRACE_SYNC") != nullptr;
+        static bool sawAttractLogo = false;
+        if (traceTitle && !sawAttractLogo && targetPc == 0x774720u)
+        {
+            sawAttractLogo = true;
+            std::fprintf(stderr, "[VPN3] native attract title actor entered\n");
+        }
+        static const bool traceShot = std::getenv("VPN3_SMOKE_PLAY") != nullptr;
+        static const bool traceStage = std::getenv("VPN3_TRACE_STAGE") != nullptr;
+        static const bool traceAudio = std::getenv("VPN3_TRACE_AUDIO") != nullptr;
+        if (vpn3Arcade && isCall && targetPc == 0x1674B0u)
+        {
+            const uint32_t handle = getRegU32(ctx, 4);
+            Vpn3StreamVolume *stream = nullptr;
+            if (handle != 0u && handle == readVpn3Word(rdram, vpn3Music.handleSlot))
+                stream = &vpn3Music;
+            else if (handle != 0u && handle == readVpn3Word(rdram, vpn3Voice.handleSlot))
+                stream = &vpn3Voice;
+            if (stream)
+            {
+                const int volume = std::clamp(static_cast<int32_t>(getRegU32(ctx, 5)), -999, 0);
+                stream->lastHandle = handle;
+                stream->guestVolume = volume;
+                stream->appliedAttenuation = stream->attenuation.load(std::memory_order_relaxed);
+                const int adjusted = std::max(-999, volume + stream->appliedAttenuation);
+                if (stream->appliedAttenuation != 0)
+                    SET_GPR_S32(ctx, 5, adjusted);
+                if (traceAudio && stream->appliedAttenuation != 0)
+                    std::fprintf(stderr, "[VPN3 MIX] stream=%s volume=%d -> %d\n",
+                                 stream == &vpn3Music ? "music" : "voice", volume, adjusted);
+            }
+        }
+        if (traceAudio && isCall)
+        {
+            const char *request = nullptr;
+            switch (targetPc)
+            {
+            case 0x1B7240u: request = "music"; break;
+            case 0x1B7320u:
+            case 0x1B7390u: request = "voice"; break;
+            case 0x1B7410u:
+            case 0x1B7480u: request = "sound-sequence"; break;
+            }
+            static unsigned soundRequests = 0;
+            if (request && soundRequests++ < 60u)
+                std::fprintf(stderr, "[VPN3 AUDIO] %s id=%u caller=%08x frame=%llu\n",
+                             request, getRegU32(ctx, 5), sourcePc,
+                             static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+        }
+        static const int testChapter = [] {
+            const char* value = std::getenv("VPN3_HIDDEN_PROBE") ? std::getenv("VPN3_TEST_CHAPTER") : nullptr;
+            return value && value[0] >= '1' && value[0] <= '6' && value[1] == '\0' ? value[0] - '0' : 0;
+        }();
+        static const int startingChapter = vpn3PracticeChapter() ? vpn3PracticeChapter() : testChapter;
+        static bool selectedStartingChapter = false;
+        if (sourcePc == 0x79950Cu && targetPc == 0x799D70u && !selectedStartingChapter && startingChapter)
+        {
+            const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
+            if (gp >= 0x7334u)
+            {
+                rdram[gp - 0x7334u] = static_cast<uint8_t>(startingChapter - 1);
+                selectedStartingChapter = true;
+            }
+        }
+        static const bool testChapterThreeFirstRoute = vpn3RouteProbe() && std::getenv("VPN3_TEST_CH3_FIRST_ROUTE");
+        static const uint32_t practiceRoute = [] {
+            if (vpn3PracticeChapter() == 3)
+            {
+                if (vpn3PracticeEntry() == "route-a")
+                    return 0x01FD0274u;
+                if (vpn3PracticeEntry() == "route-b")
+                    return 0x01FD1F54u;
+            }
+            return testChapterThreeFirstRoute ? 0x01FD0274u : 0u;
+        }();
+        static bool bossSceneSelected = false;
+        if (const auto *checkpoint = targetPc == 0x7981B0u && getRegU32(ctx, 31) == 0x7972ECu && !bossSceneSelected
+                ? vpn3BossPracticeCheckpoint() : nullptr;
+            checkpoint)
+        {
+            constexpr uint32_t eventTable = 0x01FC0000u;
+            const uint32_t chapter = static_cast<uint32_t>(vpn3PracticeChapter());
+            const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
+            const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            if (gp >= 0x7334u && task <= PS2_RAM_SIZE - 16u && rdram[gp - 0x7334u] + 1u == chapter)
+            {
+                const uint32_t phases = readVpn3Word(rdram, eventTable + (chapter - 1u) * 4u);
+                const uint32_t opening = readVpn3Word(rdram, readVpn3Word(rdram, phases));
+                const uint32_t phaseEvents = readVpn3Word(rdram, phases + checkpoint->phase * 4u);
+                const uint32_t entry = readVpn3Word(rdram, phaseEvents + checkpoint->event * 4u);
+                if (readVpn3Word(rdram, task + 12u) == opening && entry == checkpoint->entry)
+                {
+                    const auto setupBytes = static_cast<uint32_t>(checkpoint->setup.size_bytes());
+                    const uint32_t tailBytes = checkpoint->tailWords * sizeof(uint32_t);
+                    const uint32_t start = guestMalloc(setupBytes + tailBytes, 16u);
+                    if (start)
                     {
-                        rdram[gp - 0x7328u] = choice;
-                        std::fprintf(stderr, "[VPN3 ROUTE] Selected chapter 3 route %u\n", choice);
-                        break;
+                        // Let the guest loader recreate the resources present at this checkpoint.
+                        // Finish on NEXTEV, or execute the end of the current event first.
+                        std::memcpy(rdram + start, checkpoint->setup.data(), setupBytes);
+                        if (tailBytes)
+                            std::memcpy(rdram + start + setupBytes, rdram + checkpoint->tail, tailBytes);
+                        bossSceneSelected = true;
+                        rdram[gp - 0x7330u] = checkpoint->phase;
+                        rdram[gp - 0x732Cu] = checkpoint->event - (tailBytes ? 0u : 1u);
+                        std::memcpy(rdram + task + 12u, &start, sizeof(start));
+                        std::fprintf(stderr, "[VPN3 BOSS] chapter=%u phase=%u scene=%08x frame=%llu\n",
+                                     chapter, checkpoint->phase, tailBytes ? checkpoint->tail : entry,
+                                     static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
                     }
                 }
             }
         }
-    }
-    static const int rankedPracticeChapter = vpn3Arcade && vpn3::practiceRecordsEnabled() ? vpn3PracticeChapter() : 0;
-    static bool practiceStageStarted = false;
-    static bool practiceStageFinished = false;
-    static bool practiceCoop = false;
-    static uint64_t practiceBossFrames = 0;
-    static uint64_t lastPracticeBossTick = UINT64_MAX;
-    if (rankedPracticeChapter && selectedStartingChapter && !practiceStageFinished &&
-        (targetPc == 0x7995F0u || targetPc == 0x799750u || targetPc == 0x799C00u || targetPc == 0x799F90u))
-    {
-        const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
-        if (gp >= 0x7370u && rdram[gp - 0x7334u] + 1 == rankedPracticeChapter)
+        if (practiceRoute && targetPc == 0x7981D0u &&
+            readVpn3Word(rdram, getRegU32(ctx, 4) + 12u) == 0x01FD5940u)
         {
-            if (targetPc == 0x7995F0u)
-                practiceStageStarted = true;
-            else if (targetPc == 0x799F90u)
-                practiceStageFinished = true;
-            else if (practiceStageStarted && targetPc == 0x799750u)
+            // Exercise the alternate chapter 3 route using the game's own branch table.
+            const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
+            if (gp >= 0x7334u && rdram[gp - 0x7334u] == 2u)
             {
-                practiceCoop |= readVpn3Word(rdram, gp - 0x7358u) == 2u;
-                const uint64_t tick = m_eeScheduler->currentVSyncTick();
-                if (bossSceneSelected && readVpn3Word(rdram, gp - 0x7370u) != 0u && tick != lastPracticeBossTick)
+                const uint32_t currentPhase = rdram[gp - 0x7330u];
+                const uint32_t branch = readVpn3Word(rdram, 0x806EA8u) + currentPhase * 8u;
+                const uint32_t eventTable = readVpn3Word(rdram, 0x01FC0008u);
+                if ((readVpn3Word(rdram, branch) & 0xFFFFu) == 1u)
                 {
-                    // This is the native game loop. It only advances with the EE
-                    // running, and the gun-enable flag drops during cinematics.
-                    lastPracticeBossTick = tick;
-                    ++practiceBossFrames;
-                }
-            }
-            else if (practiceStageStarted)
-            {
-                practiceStageFinished = true;
-                const bool boss = vpn3PracticeEntry() == "boss";
-                constexpr uint32_t firstPlayerScore = 0x3CBBACu;
-                constexpr uint32_t playerStride = 0x2B4u;
-                const uint32_t score = std::max(readVpn3Word(rdram, firstPlayerScore),
-                                                readVpn3Word(rdram, firstPlayerScore + playerStride));
-                const uint64_t value = boss ? practiceBossFrames : score;
-                if (!boss || (bossSceneSelected && practiceBossFrames != 0u))
-                {
-                    const unsigned preset = rdram[cabinetDifficulty] / 2u;
-                    const char difficulty = preset <= 8u ? static_cast<char>('A' + preset) : 'E';
-                    const bool saved = vpn3::appendPracticeRecord(boss, rankedPracticeChapter, value,
-                                                                   difficulty, practiceCoop ? 2u : 1u);
-                    std::fprintf(stderr, "[VPN3 PRACTICE] chapter=%d %s=%llu saved=%d\n",
-                                 rankedPracticeChapter, boss ? "active_frames" : "score",
-                                 static_cast<unsigned long long>(value), saved);
+                    for (uint8_t choice = 0; choice < 3u; ++choice)
+                    {
+                        const uint32_t phase = rdram[(branch + 2u + choice * 2u) & PS2_RAM_MASK];
+                        const uint32_t events = readVpn3Word(rdram, eventTable + phase * 4u);
+                        if (readVpn3Word(rdram, events + 4u) == practiceRoute)
+                        {
+                            rdram[gp - 0x7328u] = choice;
+                            std::fprintf(stderr, "[VPN3 ROUTE] Selected chapter 3 route %u\n", choice);
+                            break;
+                        }
+                    }
                 }
             }
         }
-    }
-    if (targetPc == 0x7995F0u && (traceStage || vpn3PracticeChapter()))
-    {
-        const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
-        if (gp >= 0x7334u)
-            std::fprintf(stderr, "[VPN3 CHAPTER] stage init=%u caller=%08x frame=%llu\n",
-                         static_cast<unsigned>(rdram[gp - 0x7334u]) + 1u, sourcePc,
-                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-    }
-    if (traceStage && targetPc == 0x75F150u)
-        std::fprintf(stderr, "[VPN3 CHAPTER] banner argument=%u frame=%llu\n",
-                     getRegU32(ctx, 5), static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-    if (traceStage && (targetPc == 0x799C00u || targetPc == 0x7CBA70u))
-    {
-        const uint32_t chapter = 1u + (readVpn3Word(rdram, getRegU32(ctx, 28) - 0x7334u) & 0xFFu);
-        std::fprintf(stderr, "[VPN3 ROUTE] %s chapter=%u frame=%llu\n",
-                     targetPc == 0x799C00u ? "clear" : "ranking", chapter,
-                     static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-        if (targetPc == 0x799C00u && bossSceneSelected && chapter == static_cast<uint32_t>(vpn3PracticeChapter()) &&
-            vpn3RouteProbe() && std::getenv("VPN3_TEST_STOP_AFTER_BOSS"))
+        static const int rankedPracticeChapter = vpn3Arcade && vpn3::practiceRecordsEnabled() ? vpn3PracticeChapter() : 0;
+        static bool practiceStageStarted = false;
+        static bool practiceStageFinished = false;
+        static bool practiceCoop = false;
+        static uint64_t practiceBossFrames = 0;
+        static uint64_t lastPracticeBossTick = UINT64_MAX;
+        if (rankedPracticeChapter && selectedStartingChapter && !practiceStageFinished &&
+            (targetPc == 0x7995F0u || targetPc == 0x799750u || targetPc == 0x799C00u || targetPc == 0x799F90u))
         {
-            requestStop();
-            return false;
-        }
-        if (targetPc == 0x7CBA70u && chapter == 6u && vpn3RouteProbe() && std::getenv("VPN3_TEST_STOP_AT_RANKING"))
-        {
-            requestStop();
-            return false;
-        }
-    }
-    if (targetPc == 0x1ADD60u && sourcePc == 0x797618u)
-    {
-        // Checkpoint startup can request the persistent play display before the normal
-        // entrance has enabled the gun. Use the native entrance transition in that case.
-        if (bossSceneSelected && getRegU32(ctx, 5) == 2u &&
-            !readVpn3Word(rdram, getRegU32(ctx, 28) - 0x7370u))
-            SET_GPR_U32(ctx, 5, 1u);
-        if ((traceShot || vpn3PracticeChapter()) && getRegU32(ctx, 5) == 1u && s_vpn3SmokeShotStart == 0u)
-            s_vpn3SmokeShotStart = m_eeScheduler->currentVSyncTick() + 17u;
-    }
-    if (traceStage && getRegU32(ctx, 31) == 0x7972ECu &&
-        targetPc >= 0x797370u && targetPc < 0x799000u)
-    {
-        const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        uint32_t command = 0u;
-        if (task <= PS2_RAM_SIZE - 16u)
-            std::memcpy(&command, rdram + task + 12u, sizeof(command));
-        static uint32_t lastTarget = 0u;
-        static uint32_t lastCommand = 0u;
-        static unsigned commandCount = 0u;
-        if ((commandCount < 240u || vpn3RouteProbe()) && (targetPc != lastTarget || command != lastCommand))
-        {
-            ++commandCount;
-            lastTarget = targetPc;
-            lastCommand = command;
-            std::fprintf(stderr, "[VPN3 STAGE] event handler=%08x command=%08x frame=%llu\n",
-                         targetPc, command, static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-        }
-        if (vpn3RouteProbe() && targetPc >= 0x797AE0u && targetPc <= 0x797E80u)
-        {
-            static uint64_t lastReport = 0;
-            static uint32_t reportedCommand = 0;
-            const uint64_t frame = m_eeScheduler->currentVSyncTick();
-            if (reportedCommand != command || frame >= lastReport + 600u)
+            const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
+            if (gp >= 0x7370u && rdram[gp - 0x7334u] + 1 == rankedPracticeChapter)
             {
-                reportedCommand = command;
-                lastReport = frame;
-                const uint32_t gp = getRegU32(ctx, 28);
-                const uint32_t camera = readVpn3Word(rdram, gp - 0x72BCu);
-                const auto enemies = static_cast<int16_t>(readVpn3Word(rdram, gp - 0x72E0u));
-                std::fprintf(stderr, "[VPN3 ROUTE] wait=%08x command=%08x enemies=%d camera=%08x frame=%llu\n",
-                             targetPc, command, enemies, readVpn3Word(rdram, camera + 0xD4u),
-                             static_cast<unsigned long long>(frame));
+                if (targetPc == 0x7995F0u)
+                    practiceStageStarted = true;
+                else if (targetPc == 0x799F90u)
+                    practiceStageFinished = true;
+                else if (practiceStageStarted && targetPc == 0x799750u)
+                {
+                    practiceCoop |= readVpn3Word(rdram, gp - 0x7358u) == 2u;
+                    const uint64_t tick = m_eeScheduler->currentVSyncTick();
+                    if (bossSceneSelected && readVpn3Word(rdram, gp - 0x7370u) != 0u && tick != lastPracticeBossTick)
+                    {
+                        // This is the native game loop. It only advances with the EE
+                        // running, and the gun-enable flag drops during cinematics.
+                        lastPracticeBossTick = tick;
+                        ++practiceBossFrames;
+                    }
+                }
+                else if (practiceStageStarted)
+                {
+                    practiceStageFinished = true;
+                    const bool boss = vpn3PracticeEntry() == "boss";
+                    constexpr uint32_t firstPlayerScore = 0x3CBBACu;
+                    constexpr uint32_t playerStride = 0x2B4u;
+                    const uint32_t score = std::max(readVpn3Word(rdram, firstPlayerScore),
+                                                    readVpn3Word(rdram, firstPlayerScore + playerStride));
+                    const uint64_t value = boss ? practiceBossFrames : score;
+                    if (!boss || (bossSceneSelected && practiceBossFrames != 0u))
+                    {
+                        const unsigned preset = rdram[cabinetDifficulty] / 2u;
+                        const char difficulty = preset <= 8u ? static_cast<char>('A' + preset) : 'E';
+                        const bool saved = vpn3::appendPracticeRecord(boss, rankedPracticeChapter, value,
+                                                                       difficulty, practiceCoop ? 2u : 1u);
+                        std::fprintf(stderr, "[VPN3 PRACTICE] chapter=%d %s=%llu saved=%d\n",
+                                     rankedPracticeChapter, boss ? "active_frames" : "score",
+                                     static_cast<unsigned long long>(value), saved);
+                    }
+                }
             }
         }
-    }
-    if (traceStage && targetPc == 0x1ADD60u)
-    {
-        const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        static unsigned screenCount = 0u;
-        if (screenCount < 80u && task <= PS2_RAM_SIZE - 16u)
+        if (targetPc == 0x7995F0u && (traceStage || vpn3PracticeChapter()))
         {
-            ++screenCount;
-            std::fprintf(stderr, "[VPN3 STAGE] screen %u -> %u caller=%08x frame=%llu\n",
-                         rdram[task + 4u], getRegU32(ctx, 5), sourcePc,
-                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+            const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
+            if (gp >= 0x7334u)
+                std::fprintf(stderr, "[VPN3 CHAPTER] stage init=%u caller=%08x frame=%llu\n",
+                             static_cast<unsigned>(rdram[gp - 0x7334u]) + 1u, sourcePc,
+                             static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
         }
-    }
-    if (traceStage && targetPc == 0x797CD0u)
-    {
-        const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
-        const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        if (gp >= 0x72E0u && gp < PS2_RAM_SIZE && task < PS2_RAM_SIZE - 8u)
+        if (traceStage && targetPc == 0x75F150u)
+            std::fprintf(stderr, "[VPN3 CHAPTER] banner argument=%u frame=%llu\n",
+                         getRegU32(ctx, 5), static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+        if (traceStage && (targetPc == 0x799C00u || targetPc == 0x7CBA70u))
         {
-            int16_t enemies = 0;
-            std::memcpy(&enemies, rdram + gp - 0x72E0u, sizeof(enemies));
-            const uint8_t cameraDone = rdram[gp - 0x7158u];
-            const uint8_t eventReady = rdram[task + 5u];
-            static uint32_t lastState = UINT32_MAX;
-            const uint32_t state = static_cast<uint16_t>(enemies) | (static_cast<uint32_t>(cameraDone) << 16u) |
-                                   (static_cast<uint32_t>(eventReady) << 24u);
-            if (state != lastState)
+            const uint32_t chapter = 1u + (readVpn3Word(rdram, getRegU32(ctx, 28) - 0x7334u) & 0xFFu);
+            std::fprintf(stderr, "[VPN3 ROUTE] %s chapter=%u frame=%llu\n",
+                         targetPc == 0x799C00u ? "clear" : "ranking", chapter,
+                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+            if (targetPc == 0x799C00u && bossSceneSelected && chapter == static_cast<uint32_t>(vpn3PracticeChapter()) &&
+                vpn3RouteProbe() && std::getenv("VPN3_TEST_STOP_AFTER_BOSS"))
             {
-                lastState = state;
-                std::fprintf(stderr, "[VPN3 STAGE] waiting enemies=%d camera=%u event=%u frame=%llu\n",
-                             enemies, cameraDone, eventReady,
+                requestStop();
+                return false;
+            }
+            if (targetPc == 0x7CBA70u && chapter == 6u && vpn3RouteProbe() && std::getenv("VPN3_TEST_STOP_AT_RANKING"))
+            {
+                requestStop();
+                return false;
+            }
+        }
+        if (targetPc == 0x1ADD60u && sourcePc == 0x797618u)
+        {
+            // Checkpoint startup can request the persistent play display before the normal
+            // entrance has enabled the gun. Use the native entrance transition in that case.
+            if (bossSceneSelected && getRegU32(ctx, 5) == 2u &&
+                !readVpn3Word(rdram, getRegU32(ctx, 28) - 0x7370u))
+                SET_GPR_U32(ctx, 5, 1u);
+            if ((traceShot || vpn3PracticeChapter()) && getRegU32(ctx, 5) == 1u && s_vpn3SmokeShotStart == 0u)
+                s_vpn3SmokeShotStart = m_eeScheduler->currentVSyncTick() + 17u;
+        }
+        if (traceStage && getRegU32(ctx, 31) == 0x7972ECu &&
+            targetPc >= 0x797370u && targetPc < 0x799000u)
+        {
+            const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            uint32_t command = 0u;
+            if (task <= PS2_RAM_SIZE - 16u)
+                std::memcpy(&command, rdram + task + 12u, sizeof(command));
+            static uint32_t lastTarget = 0u;
+            static uint32_t lastCommand = 0u;
+            static unsigned commandCount = 0u;
+            if ((commandCount < 240u || vpn3RouteProbe()) && (targetPc != lastTarget || command != lastCommand))
+            {
+                ++commandCount;
+                lastTarget = targetPc;
+                lastCommand = command;
+                std::fprintf(stderr, "[VPN3 STAGE] event handler=%08x command=%08x frame=%llu\n",
+                             targetPc, command, static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+            }
+            if (vpn3RouteProbe() && targetPc >= 0x797AE0u && targetPc <= 0x797E80u)
+            {
+                static uint64_t lastReport = 0;
+                static uint32_t reportedCommand = 0;
+                const uint64_t frame = m_eeScheduler->currentVSyncTick();
+                if (reportedCommand != command || frame >= lastReport + 600u)
+                {
+                    reportedCommand = command;
+                    lastReport = frame;
+                    const uint32_t gp = getRegU32(ctx, 28);
+                    const uint32_t camera = readVpn3Word(rdram, gp - 0x72BCu);
+                    const auto enemies = static_cast<int16_t>(readVpn3Word(rdram, gp - 0x72E0u));
+                    std::fprintf(stderr, "[VPN3 ROUTE] wait=%08x command=%08x enemies=%d camera=%08x frame=%llu\n",
+                                 targetPc, command, enemies, readVpn3Word(rdram, camera + 0xD4u),
+                                 static_cast<unsigned long long>(frame));
+                }
+            }
+        }
+        if (traceStage && targetPc == 0x1ADD60u)
+        {
+            const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            static unsigned screenCount = 0u;
+            if (screenCount < 80u && task <= PS2_RAM_SIZE - 16u)
+            {
+                ++screenCount;
+                std::fprintf(stderr, "[VPN3 STAGE] screen %u -> %u caller=%08x frame=%llu\n",
+                             rdram[task + 4u], getRegU32(ctx, 5), sourcePc,
                              static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
             }
         }
-    }
-    if (sourcePc == 0x1B0588u && targetPc == 0x197CB0u && !std::getenv("TC4_SUPER_SYSTEM256"))
-    {
-        // PlayerTask has committed a shot. The separate reload path never reaches this call.
-        const unsigned player = getRegU32(ctx, 4);
-#ifdef _WIN32
-        if (player < vpn3::cabinetShots.size())
-            vpn3::cabinetShots[player].fetch_add(1, std::memory_order_relaxed);
-#endif
-        static std::array<unsigned, 2> tracedShots{};
-        if (traceShot && player < tracedShots.size() && tracedShots[player]++ < 32u)
-            std::fprintf(stderr, "[VPN3 INPUT] native shot player=%u x=%.4f y=%.4f frame=%llu\n",
-                         player, ctx->f[12], ctx->f[13],
-                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
-    }
-    if (traceShot && isCall && targetPc == 0x1B06E0u)
-        std::fprintf(stderr, "[VPN3 INPUT] native reload frame=%llu player=%u\n",
-                     static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()),
-                     readVpn3Word(rdram, getRegU32(ctx, 4) + 0x201Cu));
-    if (traceShot && targetPc == 0x1B0450u)
-    {
-        static bool wasPressed = false;
-        const bool pressed = rdram[0x425DDEu] != 0u;
-        if (pressed && !wasPressed)
+        if (traceStage && targetPc == 0x797CD0u)
         {
-            uint32_t allowed = 0u;
-            const uint32_t flag = (getRegU32(ctx, 28) - 0x7370u) & PS2_RAM_MASK;
-            if (flag <= PS2_RAM_SIZE - sizeof(allowed))
-                std::memcpy(&allowed, rdram + flag, sizeof(allowed));
-            std::fprintf(stderr, "[VPN3 INPUT] player task saw trigger screen=%u enabled=%u\n",
-                         rdram[0x425DDCu], allowed);
-        }
-        wasPressed = pressed;
-    }
-    if (traceShot && targetPc == 0x176530u)
-    {
-        const uint32_t model = getRegU32(ctx, 4) & PS2_RAM_MASK;
-        uint32_t header[12];
-        if (model <= PS2_RAM_SIZE - sizeof(header))
-        {
-            std::memcpy(header, rdram + model, sizeof(header));
-            const uint64_t object = static_cast<uint64_t>(model) + 96u + 16ull * header[11];
-            uint32_t fields[2]{};
-            if (object <= PS2_RAM_SIZE - sizeof(fields))
-                std::memcpy(fields, rdram + object, sizeof(fields));
-            static unsigned modelTraceCount = 0u;
-            if (header[0] == 0x1000u && (modelTraceCount < 12u || fields[1] == 0u) && modelTraceCount < 40u)
+            const uint32_t gp = getRegU32(ctx, 28) & PS2_RAM_MASK;
+            const uint32_t task = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            if (gp >= 0x72E0u && gp < PS2_RAM_SIZE && task < PS2_RAM_SIZE - 8u)
             {
-                ++modelTraceCount;
-                std::fprintf(stderr, "[VPN3 MODEL] caller=0x%08x model=0x%08x entry=0x%llx words=%08x,%08x count=%u\n",
-                             sourcePc, model, static_cast<unsigned long long>(object), fields[0], fields[1], header[11]);
+                int16_t enemies = 0;
+                std::memcpy(&enemies, rdram + gp - 0x72E0u, sizeof(enemies));
+                const uint8_t cameraDone = rdram[gp - 0x7158u];
+                const uint8_t eventReady = rdram[task + 5u];
+                static uint32_t lastState = UINT32_MAX;
+                const uint32_t state = static_cast<uint16_t>(enemies) | (static_cast<uint32_t>(cameraDone) << 16u) |
+                                       (static_cast<uint32_t>(eventReady) << 24u);
+                if (state != lastState)
+                {
+                    lastState = state;
+                    std::fprintf(stderr, "[VPN3 STAGE] waiting enemies=%d camera=%u event=%u frame=%llu\n",
+                                 enemies, cameraDone, eventReady,
+                                 static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+                }
+            }
+        }
+        if (sourcePc == 0x1B0588u && targetPc == 0x197CB0u && !std::getenv("TC4_SUPER_SYSTEM256"))
+        {
+            // PlayerTask has committed a shot. The separate reload path never reaches this call.
+            const unsigned player = getRegU32(ctx, 4);
+    #ifdef _WIN32
+            if (player < vpn3::cabinetShots.size())
+                vpn3::cabinetShots[player].fetch_add(1, std::memory_order_relaxed);
+    #endif
+            static std::array<unsigned, 2> tracedShots{};
+            if (traceShot && player < tracedShots.size() && tracedShots[player]++ < 32u)
+                std::fprintf(stderr, "[VPN3 INPUT] native shot player=%u x=%.4f y=%.4f frame=%llu\n",
+                             player, ctx->f[12], ctx->f[13],
+                             static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()));
+        }
+        if (traceShot && isCall && targetPc == 0x1B06E0u)
+            std::fprintf(stderr, "[VPN3 INPUT] native reload frame=%llu player=%u\n",
+                         static_cast<unsigned long long>(m_eeScheduler->currentVSyncTick()),
+                         readVpn3Word(rdram, getRegU32(ctx, 4) + 0x201Cu));
+        if (traceShot && targetPc == 0x1B0450u)
+        {
+            static bool wasPressed = false;
+            const bool pressed = rdram[0x425DDEu] != 0u;
+            if (pressed && !wasPressed)
+            {
+                uint32_t allowed = 0u;
+                const uint32_t flag = (getRegU32(ctx, 28) - 0x7370u) & PS2_RAM_MASK;
+                if (flag <= PS2_RAM_SIZE - sizeof(allowed))
+                    std::memcpy(&allowed, rdram + flag, sizeof(allowed));
+                std::fprintf(stderr, "[VPN3 INPUT] player task saw trigger screen=%u enabled=%u\n",
+                             rdram[0x425DDCu], allowed);
+            }
+            wasPressed = pressed;
+        }
+        if (traceShot && targetPc == 0x176530u)
+        {
+            const uint32_t model = getRegU32(ctx, 4) & PS2_RAM_MASK;
+            uint32_t header[12];
+            if (model <= PS2_RAM_SIZE - sizeof(header))
+            {
+                std::memcpy(header, rdram + model, sizeof(header));
+                const uint64_t object = static_cast<uint64_t>(model) + 96u + 16ull * header[11];
+                uint32_t fields[2]{};
+                if (object <= PS2_RAM_SIZE - sizeof(fields))
+                    std::memcpy(fields, rdram + object, sizeof(fields));
+                static unsigned modelTraceCount = 0u;
+                if (header[0] == 0x1000u && (modelTraceCount < 12u || fields[1] == 0u) && modelTraceCount < 40u)
+                {
+                    ++modelTraceCount;
+                    std::fprintf(stderr, "[VPN3 MODEL] caller=0x%08x model=0x%08x entry=0x%llx words=%08x,%08x count=%u\n",
+                                 sourcePc, model, static_cast<unsigned long long>(object), fields[0], fields[1], header[11]);
+                }
             }
         }
     }
@@ -4258,6 +4264,53 @@ void PS2Runtime::HandleIntegerOverflow(R5900Context *ctx)
     raiseCop0Exception(ctx, EXCEPTION_INTEGER_OVERFLOW);
 }
 
+// A49 saves 20 rows per ranking but only copies the top ten back on
+// boot. Complete the other half once, before the attract loop. Never
+// replace live scores or copy data outside the two fixed ranking arrays.
+static void tc4RestoreRankingRows(uint8_t *ram)
+{
+#ifdef _WIN32
+    const auto *path = ::_wgetenv(L"VPN3_ARCADE_SRAM");
+#else
+    const auto *path = std::getenv("VPN3_ARCADE_SRAM");
+#endif
+    if (!path || !*path) return;
+    std::ifstream input(std::filesystem::path(path), std::ios::binary);
+    std::array<uint8_t, 0xC80> banks;
+    if (!input || input.seekg(0, std::ios::end).tellg() != 0x8000 ||
+        !input.seekg(0).read(reinterpret_cast<char *>(banks.data()), banks.size()))
+        return;
+    constexpr unsigned row = 24, half = 10 * row, table = 2 * half;
+    static_assert(0xC42AA0u + table * 2 <= PS2_RAM_SIZE);
+    for (unsigned index = 0; index < 2; ++index)
+    {
+        auto *live = ram + 0xC42AA0u + index * table;
+        const auto *saved = banks.data() + 0x250 + index * table;
+        // Require agreement with both the arcade's restored top ten and
+        // its redundant backup. A cabinet reset must remain effective.
+        if (std::memcmp(saved, saved + 0x640, table) ||
+            std::memcmp(live, saved, half) ||
+            !std::memcmp(live + half, saved + half, half))
+            continue;
+        bool valid = true;
+        for (unsigned n = 10; n < 20; ++n)
+        {
+            const unsigned pos = n * row;
+            if (readVpn3Word(live, pos) != (20 - n) * 50000u ||
+                readVpn3Word(saved, pos) > readVpn3Word(saved, pos - row) ||
+                readVpn3Word(saved, pos) == 0)
+                valid = false;
+            for (unsigned name = 16; name < 24; ++name)
+                if (saved[pos + name] > 31) valid = false;
+        }
+        if (valid)
+        {
+            std::memcpy(live + half, saved + half, half);
+            std::fprintf(stderr, "[TC4 rankings] Restored rows 11-20 for table %u\n", index);
+        }
+    }
+}
+
 void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
 {
 #ifdef PS2X_HAVE_KZGS
@@ -4266,6 +4319,8 @@ void PS2Runtime::updateVpn3SmokeInput(const uint8_t *rdram, uint64_t frame)
     static const bool tc4Cabinet = std::getenv("TC4_SUPER_SYSTEM256") != nullptr;
     if (tc4Cabinet)
     {
+        if (frame == 600 && rdram)
+            tc4RestoreRankingRows(const_cast<uint8_t *>(rdram));
         const uint32_t campaignState = rdram ? readVpn3Word(rdram, 0x5ACD1Cu) : 0u;
         const bool validCampaign = campaignState >= 0x100000u && campaignState <= PS2_RAM_SIZE - 0x227Cu;
         std::array<uint32_t, 3> stage{};
