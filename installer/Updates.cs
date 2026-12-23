@@ -8,7 +8,7 @@ using System.Web.Script.Serialization;
 
 // Compile into Setup and the small launcher companion. No GitHub token is used.
 internal static class Updates {
-    internal const string Build = "0.2.26";
+    internal const string Build = "0.2.27";
     internal const string Repo = "davidptrssvea/Time-Crisis-4-Recomp";
     internal const string SetupName = "Time-Crisis-4-Windows-Setup.exe";
     internal const string ZipName = "Time-Crisis-4-Update.zip";

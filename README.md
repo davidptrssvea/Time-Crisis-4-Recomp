@@ -13,6 +13,12 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## v0.2.27 · Local co-op gamepad fix
+
+Two gamepads now use the same SDL device list in play and in Input Test. This fixes a case where one pedal could make both players peek. If a controller is missing, its slot stays inactive instead of reading the other player's inputs through XInput.
+
+After updating, check the player order in **Esc → Input Test**. Use **Esc → Gamepad → Player 1 / Player 2 → Pedal** to choose a single button per player. Existing bindings and saves stay in place.
+
 ## v0.2.26 · MAME CHD support
 
 Setup now detects compatible **TSF1-HA** disks even when the compression or block size differs. Put your standalone CHD v5 (usually `tsf1-ha.chd`) beside the A49 card. Setup checks the disk contents with the bundled reader and leaves your original untouched. No conversion or separate tools required. Existing installations can keep playing.
