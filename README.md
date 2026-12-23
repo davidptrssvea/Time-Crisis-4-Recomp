@@ -99,6 +99,8 @@ On first use, click P1 then P2. The launcher remembers each pair locally using d
 
 The server announces `mame_start = timecrs4` and sends the current state on connection. For each of `P1_` and `P2_`, it publishes `LmpStart`, `GunRecoil`, `Ammo` (current slot), `Life` (remaining lives), `Weapon` (1–4, zero when inactive), `Damaged` (life lost), `Reload` (standard pistol refilled) and `Death` (last life lost). The last three are 100 ms pulses. A pickup or slot change does not count as a pistol reload.
 
+**Gamepad pedals.** Select **Local co-op → Two gamepads (stick / gyro)**. Under **Esc → Gamepad**, choose **Player 1** or **Player 2** and set **Pedal** to one button if you only want that button to peek. The default accepts both LT and B. Check each controller separately under **Esc → Input Test**. Local overrides are stored in `system256/local-bindings.ini` as `p1.pad.reload` and `p2.pad.reload`. Those entries only appear after you save custom bindings.
+
 **Pedal direction** — In **Esc → Controls**, turn on **Press pedal to hide / reload** to reverse the pedal during play. The title screen and Free Play start prompt retain the arcade behavior. Each local cabinet saves its own choice.
 
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.

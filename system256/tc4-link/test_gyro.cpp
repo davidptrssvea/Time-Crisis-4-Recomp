@@ -5,7 +5,22 @@
 static int keyHeld;
 static SHORT testKey(int key){return keyHeld==key?SHORT(0x8000):0;}
 #define GetAsyncKeyState testKey
+#include <Xinput.h>
+// Simulate a foreground game window and an XInput device which SDL has
+// already enumerated in another slot. Never poll a real pad in this test.
+static DWORD testWindowPid(HWND,DWORD* pid){*pid=GetCurrentProcessId();return 1;}
+static DWORD testPad(DWORD slot,XINPUT_STATE* state){
+    *state={};
+    if(slot!=1)return ERROR_DEVICE_NOT_CONNECTED;
+    state->Gamepad.wButtons=XINPUT_GAMEPAD_B;
+    return ERROR_SUCCESS;
+}
+#define GetWindowThreadProcessId testWindowPid
+#define XInputGetState testPad
 #include "transport.cpp"
+#undef XInputGetState
+#undef GetWindowThreadProcessId
+#include "../royale/tc4_pause.h"
 #include "campaign_input.h"
 #undef GetAsyncKeyState
 #include "../arcade-safe-r13/tc4_aim.h"
@@ -40,6 +55,62 @@ struct Fake {
     }
     void unplug(){SDL_CloseJoystick(stick);assert(SDL_DetachVirtualJoystick(id));}
 };
+static TC4Input pollPad(int seat,int binding,bool test=false){
+    std::array<int,vpn3::PadActionCount> buttons{};
+    buttons[vpn3::PadReload]=binding;
+    unsigned masks[vpn3::PadActionCount]{};
+    for(int i=0;i<vpn3::PadActionCount;i++)
+        masks[i]=vpn3::padActionMask(buttons,static_cast<vpn3::PadAction>(i));
+    TC4Input result{};
+    sampleCabinet(nullptr,0,test?2:0,nullptr,masks,100,&result,seat?'2':'1',seat,false);
+    return result;
+}
+
+static void testPedals(Fake& one,Fake& two){
+    Fake* pads[]={&one,&two};
+    for(int seat=0;seat<2;seat++){
+        auto& pad=*pads[seat];
+        for(auto button:{SDL_GAMEPAD_BUTTON_SOUTH,SDL_GAMEPAD_BUTTON_EAST,SDL_GAMEPAD_BUTTON_WEST,
+                         SDL_GAMEPAD_BUTTON_NORTH,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+                         SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,SDL_GAMEPAD_BUTTON_BACK,
+                         SDL_GAMEPAD_BUTTON_START,SDL_GAMEPAD_BUTTON_LEFT_STICK,SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+                         SDL_GAMEPAD_BUTTON_DPAD_UP,SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+                         SDL_GAMEPAD_BUTTON_DPAD_LEFT,SDL_GAMEPAD_BUTTON_DPAD_RIGHT}){
+            pad.button(button,true);
+            SDL_Delay(3);
+            auto first=pollPad(seat,0);
+            assert(first.connected && first.physical);
+            assert(bool(first.held&2)==(button==SDL_GAMEPAD_BUTTON_EAST));
+            assert(bool(pollPad(seat,9).held&2)==(button==SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+            assert(!pollPad(1-seat,0).held);
+            pad.button(button,false);
+            SDL_Delay(3);
+            assert(!pollPad(seat,0).held);
+        }
+        for(auto axis:{SDL_GAMEPAD_AXIS_LEFT_TRIGGER,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}){
+            assert(SDL_SetJoystickVirtualAxis(pad.stick,axis,32767));
+            SDL_Delay(3);
+            assert((pollPad(seat,0).held&3)==(axis==SDL_GAMEPAD_AXIS_LEFT_TRIGGER?2u:1u));
+            assert(!(pollPad(seat,9).held&2) && !pollPad(1-seat,0).held);
+            assert(SDL_SetJoystickVirtualAxis(pad.stick,axis,-32768));
+            SDL_Delay(3);
+            assert(!pollPad(seat,0).held);
+        }
+    }
+    one.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,true);
+    two.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,true);
+    SDL_Delay(3);
+    assert(pollPad(0,9).pressed==2 && pollPad(1,11).pressed==2);
+    assert(pollPad(0,9).held==2 && !pollPad(1,11).pressed);
+    one.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,false);
+    SDL_Delay(3);
+    assert(!pollPad(0,9).held && pollPad(1,11).held==2);
+    two.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,false);
+    SDL_Delay(3);
+    assert(!pollPad(1,11).held);
+    puts("PASS independent default and custom pedals, both triggers and 14 buttons per seat");
+}
+
 static void testLateGun(){
     // Synthetic A49 input banks. No dump or graphics device required.
     static unsigned ram[0xc20000/4]{};
@@ -233,11 +304,33 @@ int main(){
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI,"0");
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI,"0");
     assert(h.open());
-    Fake one(0),two(1);
+    Fake one(0);
+    one.button(SDL_GAMEPAD_BUTTON_EAST,true);
+    SDL_Delay(6);
+    auto p1=pollPad(0,0,true),missing=pollPad(1,0,true);
+    assert(p1.connected && (p1.held&2));
+    assert(!missing.connected && !missing.held && !missing.pressed);
+    // Exercise gameplay with gyro off as well as the two-seat diagnostic.
+    assert(_putenv_s("TC4_LINK_LOCAL","1")==0);
+    unsigned masks[vpn3::PadActionCount]{};
+    masks[vpn3::PadReload]=vpn3::padButtonMask(6);
+    auto play=[&](int side){
+        session().role=side;
+        TC4Input result{};
+        sampleCabinet(nullptr,0,0,nullptr,masks,100,&result,side?'2':'1',-1,false);
+        return result;
+    };
+    assert(play(0).held==2);
+    assert(!play(1).connected);
+    session().role=0;
+    assert(_putenv_s("TC4_LINK_LOCAL","")==0);
+    one.button(SDL_GAMEPAD_BUTTON_EAST,false);
+    Fake two(1);
     SDL_PumpEvents();
     h.scan();
     printf("ids %u %u got %u %u names %s / %s error %s\n",one.id,two.id,h.pads[0].id,h.pads[1].id,SDL_GetGamepadName(h.pads[0].pad),SDL_GetGamepadName(h.pads[1].pad),SDL_GetError());
     assert(h.pads[0].id==one.id && h.pads[1].id==two.id);
+    testPedals(one,two);
     TC4Input input[2];
     XINPUT_GAMEPAD pad[2];
     auto tick=[&](int phase=2,bool focus=true){
