@@ -351,6 +351,11 @@ void readActions(const int* keys,unsigned held,unsigned pressed,TC4Input& out){
 }
 }
 namespace {
+// SDL and XInput can enumerate the same physical pad at different indices.
+// Use a single device list for both local seats, including Input Test.
+static bool localPadPair(char mode,int testSeat){
+    return (mode=='1' || mode=='2') && (testSeat>=0 || std::getenv("TC4_LINK_LOCAL"));
+}
 // Resolve the controller from the input layout, not the LAN role. The
 // joining PC and the second player in a mouse/pad pair both use pad 0.
 static bool sampleMotion(char mode,int index,int testSeat,int paused,bool focused,
@@ -363,7 +368,7 @@ static bool sampleMotion(char mode,int index,int testSeat,int paused,bool focuse
     bool paired=testSeat>=0 || std::getenv("TC4_LINK_LOCAL");
     if(paired && testSeat<0 && seat.previous>=0 && seat.previous!=1 && !paused)
         h.seats[1-index].load(1-index); // local peer may have just calibrated
-    bool need=v.enabled || testing || (paired && h.seats[1-index].config.view.enabled);
+    bool need=localPadPair(mode,testSeat) || v.enabled || testing || (paired && h.seats[1-index].config.view.enabled);
     if(!need && !h.active)return false;
     if(!h.open())return false;
     Uint64 now=SDL_GetTicks();
@@ -503,7 +508,10 @@ void sampleCabinet(void* handle,int raw,int paused,const int* keys,const unsigne
             out.active=true;
         }
         XINPUT_STATE state{};
-        if(mode!='K' && (fromSDL || XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS)){
+        // A missing SDL slot stays disconnected. Falling back per seat can
+        // route one controller's pedal to both cabinets after a disconnect.
+        const bool allowXInput=!localPadPair(mode,testSeat) || !motion::hub().active;
+        if(mode!='K' && (fromSDL || (allowXInput && XInputGetState(mode=='2'?1:0,&state)==ERROR_SUCCESS))){
             padSample(fromSDL?motionPad:state.Gamepad,masks,out);
             out.active=true;
         }
