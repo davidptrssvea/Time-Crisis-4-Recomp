@@ -13,6 +13,10 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## v0.2.26 · MAME CHD support
+
+Setup now detects compatible **TSF1-HA** disks even when the compression or block size differs. Put your standalone CHD v5 (usually `tsf1-ha.chd`) beside the A49 card. Setup checks the disk contents with the bundled reader and leaves your original untouched. No conversion or separate tools required. Existing installations can keep playing.
+
 ## v0.2.25 · High scores and local co-op
 
 **Rankings.** Finish name entry and confirm **OK**. When the cabinet updates its rankings, the game saves them in `tc4-backup.bin` inside the current profile under `system256`. Solo uses `local-play`. Local co-op uses `link-local-1` and `link-local-2`. LAN uses `link-lan-1` or `link-lan-2`. Keep the matching file with each profile when moving a portable installation. Scores lost in older versions cannot be recovered. The original arcade files stay untouched.
@@ -177,7 +181,7 @@ The quick guide shows default bindings. During play, open the pause menu to chec
 
 Use **64-bit Windows**, a GPU with Direct3D 11 support and an empty local folder with at least **5 GB free**. You don't need a separate Python installation or compiler.
 
-1. Put your original **TSF1-HA HDD CHD** and one **A49 card** in the same folder. Use a supported TSF1001 or TSF1002 `.ps2` card, or extract **`tsf1002-na-a.ic002`** (World) or **`tsf1001-na-a.ic002`** (Japan) directly. Keep the original `.ic002` filename. No PowerShell conversion is needed. The World `_spr.ic002` file is optional and cannot be used on its own.
+1. Put your **TSF1-HA HDD CHD v5** (for example `tsf1-ha.chd`) and one **A49 card** in the same folder. Use a supported TSF1001 or TSF1002 `.ps2` card, or extract **`tsf1002-na-a.ic002`** (World) or **`tsf1001-na-a.ic002`** (Japan) directly. Keep the original `.ic002` filename. No PowerShell conversion is needed. The World `_spr.ic002` file is optional and cannot be used on its own.
 2. Add your System 256 BIOS (`r27v1602f.8g`) there or in a `bios` subfolder. Leave **System 256 BIOS** blank for automatic detection, or browse to or drop the BIOS file or a `sys256.zip` containing it into that field.
 3. Run **Time-Crisis-4-Windows-Setup.exe**. Browse to your dump folder or drop it into **Game files**. Choose a different, empty folder under **Install location** and click **Install**. The first compilation can take several minutes.
 4. Open **Time Crisis 4** from the Windows Start menu or run **Play Time Crisis 4.exe** in the installation folder. Setup adds the Start menu shortcut even if you skip the desktop shortcut. For a first run, choose **Solo** in the launcher and **Solo Play** in the game.

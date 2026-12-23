@@ -1,6 +1,6 @@
 """Build the user's private installation. No files are modified in the input folder."""
 from pathlib import Path
-import zlib
+import zlib, tempfile
 import hashlib, json, os, shutil, struct, subprocess as sp, sys, zipfile
 
 BASE = Path(__file__).resolve().parent
@@ -128,7 +128,73 @@ def select_card(candidates):
     raise ValueError("A49 check failed (" + problem + "). Select Open log for the SHA-256.")
 
 
-def validate(folder, bios_path=None):
+DISK_BYTES = 4_659_200_000
+DISK_DATA_HASH = "cf0782bd483b722c643f8f412aac96a122862370bee0ce8e90cd456f690d2c12"
+
+def disk_hunk(path):
+    # Match the System 256 ATA reader. Parent-dependent images cannot run alone.
+    with path.open("rb") as f:
+        header = f.read(124)
+    if len(header) != 124 or struct.unpack_from(">8sII", header) != (b"MComprHD", 124, 5):
+        return 0
+    size, _, _, hunk, sector = struct.unpack_from(">QQQII", header, 32)
+    if size != DISK_BYTES or sector != 512 or any(header[104:124]):
+        return 0
+    return hunk if 512 <= hunk <= 1024*1024 and hunk % 512 == 0 else 0
+
+def check_data(path):
+    # Run native decoding in a separate process. Never trust a header digest alone.
+    import ctypes as c
+    hunk = disk_hunk(path)
+    if not hunk:
+        return False
+    lib = c.CDLL(str(APP / "chdr.dll"))
+    lib.chd_open.argtypes = (c.c_char_p, c.c_int, c.c_void_p, c.POINTER(c.c_void_p))
+    lib.chd_read.argtypes = (c.c_void_p, c.c_uint32, c.c_void_p)
+    lib.chd_close.argtypes = (c.c_void_p,)
+    lib.chd_close.restype = None
+    handle = c.c_void_p()
+    os.chdir(path.parent)
+    if lib.chd_open(os.fsencode(path.name), 1, None, c.byref(handle)):
+        return False
+    try:
+        buf = c.create_string_buffer(hunk)
+        digest = hashlib.sha256()
+        for i, offset in enumerate(range(0, DISK_BYTES, hunk)):
+            if lib.chd_read(handle, i, buf):
+                return False
+            digest.update(buf if offset+hunk <= DISK_BYTES else buf[:DISK_BYTES-offset])
+            if offset % (256*1024*1024) < hunk:
+                progress(16 + 4*offset//DISK_BYTES, f"Checking TSF1-HA disk data   /   {100*offset//DISK_BYTES}%")
+        return digest.hexdigest() == DISK_DATA_HASH
+    finally:
+        lib.chd_close(handle)
+
+def select_disk(candidates, stage):
+    disks = [p for p in candidates if p.suffix.lower() == ".chd" and disk_hunk(p)]
+    for p in disks:
+        if p.stat().st_size == 1914678745:
+            with p.open("rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() == DISK_HASH:
+                    return p
+    for p in disks:
+        # Stage once under an ASCII filename, then install the exact bytes verified.
+        check = stage / "disk.chd" if stage else p.resolve()
+        if stage:
+            if shutil.disk_usage(stage).free < p.stat().st_size + 2_000_000_000:
+                raise ValueError("Free another 2 GB beyond the CHD size on the installation drive.")
+            shutil.copyfile(p, check)
+        result = sp.Popen([sys.executable, "-E", "-s", "-B", __file__, "--check-disk", check],
+                        stdout=sp.PIPE, text=True, creationflags=sp.CREATE_NO_WINDOW)
+        for line in result.stdout:
+            print(line, end="", flush=True)
+        if result.wait() == 0:
+            return check
+        if stage:
+            check.unlink()
+    raise ValueError("No compatible TSF1-HA disk found. Use a complete, undamaged standalone CHD v5 (tsf1-ha.chd).")
+
+def validate(folder, bios_path=None, stage=None):
     if not folder.is_dir():
         raise ValueError("Choose the folder containing the CHD and A49 card.")
     candidates = [p for p in folder.iterdir() if p.is_file()]
@@ -151,14 +217,9 @@ def validate(folder, bios_path=None):
     else:
         raise ValueError("Choose your System 256 BIOS (r27v1602f.8g or sys256.zip).")
     progress(15, "Verifying the hard disk image")
-    for p in candidates:
-        if p.suffix.lower()=='.chd' and p.stat().st_size==1914678745:
-            with p.open('rb') as f:
-                if hashlib.file_digest(f,'sha256').hexdigest()==DISK_HASH:
-                    return card,game,firmware,p
-    raise ValueError("The supported TSF1-HA hard disk image (.chd) is missing or damaged.")
+    return card, game, firmware, select_disk(candidates, stage)
 
-def materialize(card,game,bios,disk):
+def materialize(card,game,bios,disk,stage=None):
     mc,rom = APP/'mc0',APP/'rom0'
     mc.mkdir()
     rom.mkdir()
@@ -183,14 +244,19 @@ def materialize(card,game,bios,disk):
     (APP/'TC4LOAD-with-firmware.elf').write_bytes(boot)
     (BASE/'TC4LOAD.elf').write_bytes(game)
     progress(21,"Copying the verified disk image")
-    shutil.copyfile(disk,APP/'disk.chd')
+    if stage and disk.parent == stage:
+        disk.replace(APP/'disk.chd')
+    else:
+        shutil.copyfile(disk,APP/'disk.chd')
 
 def main():
     os.chdir(BASE)
-    validated=validate(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv)>2 else None)
     if shutil.disk_usage(BASE).free < 4_000_000_000:
         raise ValueError("Free at least 4 GB on the destination drive and retry.")
-    materialize(*validated)
+    with tempfile.TemporaryDirectory(dir=APP) as tmp:
+        stage = Path(tmp)
+        validated = validate(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv)>2 else None, stage)
+        materialize(*validated, stage=stage)
     progress(28,"Preparing your arcade dump")
     env=dict(os.environ,PATH=os.pathsep.join(map(str,[APP,Path(os.environ['SystemRoot'])/'System32',os.environ['SystemRoot']])))
     log=BASE/'translation.log'
@@ -223,6 +289,8 @@ def main():
 
 if __name__=='__main__':
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == "--check-disk":
+            sys.exit(0 if check_data(Path(sys.argv[2])) else 1)
         main()
     except ValueError as exc:
         print("ERROR|"+str(exc),flush=True)

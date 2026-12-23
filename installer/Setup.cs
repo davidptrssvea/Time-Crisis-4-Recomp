@@ -133,7 +133,7 @@ sealed class Setup:Form {
         Caption("W I N D O W S    /    S E T U P",98,51,360,22,12,bright,true);
         Caption("Browse or drag into a field",447,31,216,32,14,muted);
         Caption("01    Game files",32,101,500,24,17,Color.White,true);
-        Caption("Select the folder with the TSF1-HA disk (.chd) and A49 card (.ps2 or supported .ic002).",32,127,618,21,14,muted);
+        Caption("Select the folder with tsf1-ha.chd (CHD v5) and an A49 card (.ps2 or supported .ic002).",32,127,618,21,14,muted);
         source=PathBox(154,"Choose your game folder");
 
         Caption("02    System 256 BIOS",32,205,600,24,17,Color.White,true);
