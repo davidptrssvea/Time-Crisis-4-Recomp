@@ -13,6 +13,11 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## v0.2.28 · Airport glare and custom crosshairs
+
+- **Esc → Display → Bloom** now controls the separate glare that caused repeated skylight edges in the airport prologue. Choose **Off** to remove it or **Reduced** for a softer effect. **Original** remains the default. Reduced also preserves the color of tinted glow.
+- Existing installations now have separate P1 and P2 PNG pickers under **Arcade settings**. Save the paths, then select **Custom PNG** under each player's in-game crosshair settings. Your existing selections are preserved.
+
 ## v0.2.27 · Local co-op gamepad fix
 
 Two gamepads now use the same SDL device list in play and in Input Test. This fixes a case where one pedal could make both players peek. If a controller is missing, its slot stays inactive instead of reading the other player's inputs through XInput.
