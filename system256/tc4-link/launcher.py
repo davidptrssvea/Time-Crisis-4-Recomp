@@ -738,6 +738,53 @@ class Launcher:
         lives, _ = field(2, "Starting lives", play.LIVES, play.LIVES.index(self.arcade["lives"]))
         hide_aim, _ = field(3, "Crosshairs", ("Show", "Hide for both players"),
                             int(self.preferences.get("hide_aim") == "1"))
+        # Keep edits local to this dialog until Save settings.
+        sights = {}
+        png_row = tk.Frame(card, bg="#292743")
+        png_row.grid(row=5, columnspan=2, sticky="ew", pady=2)
+
+        def picker(player):
+            key = f"crosshair_p{player}"
+            value = tk.StringVar(win, value=self.preferences.get(key, ""))
+            sights[key] = value
+
+            def refresh():
+                name = os.path.basename(value.get())
+                if len(name) > 16:
+                    name = name[:9] + "..." + name[-4:]
+                choose.configure(text=f"P{player}  {name or 'Choose PNG...'}")
+                clear.configure(state="normal" if value.get() else "disabled")
+
+            def select():
+                path = filedialog.askopenfilename(parent=win, title=f"Player {player} crosshair",
+                                                  filetypes=[("PNG images", "*.png")])
+                if not path:
+                    return
+                png = play.crosshair_png(path)
+                try:
+                    if png is None:
+                        raise ValueError
+                    tk.PhotoImage(master=win, file=str(png), format="png")
+                except (ValueError, tk.TclError):
+                    messagebox.showerror("Invalid crosshair", "Choose a PNG up to 512 \u00d7 512 pixels.", parent=win)
+                    return
+                value.set(str(png))
+                refresh()
+
+            def remove():
+                value.set("")
+                refresh()
+
+            choose = self.make_button(png_row, "", select)
+            choose.pack(side="left", expand=True, fill="x", padx=2)
+            clear = self.make_button(png_row, "Clear", remove)
+            clear.pack(side="left", padx=(0, 6))
+            refresh()
+
+        picker(1)
+        picker(2)
+        label("After saving, start a game and select Custom PNG under Esc > Controls > Crosshair.",
+              9, "#a1c3de").grid(row=6, columnspan=2, sticky="w")
         starts = ("off", "solo", "local")
         startup = self.preferences.get("direct_start", "off")
         direct, _ = field(4, "Startup", ("Launcher", "Solo", "Local co-op"),
@@ -748,6 +795,8 @@ class Launcher:
             changes = dict(hide_aim="1" if hide_aim.get() else "0", direct_start=starts[direct.get()],
                            free_play=str(credit.get()), difficulty=str(difficulty.get()),
                            lives=play.LIVES[lives.get()], game_language=tuple(play.LANGUAGES)[self.language.current()])
+            changes.update({key: value.get() for key, value in sights.items()
+                            if value.get() != self.preferences.get(key, "")})
             try:
                 play.save_choices(PREFS, changes)
             except OSError as exc:

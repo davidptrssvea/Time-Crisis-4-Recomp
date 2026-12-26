@@ -41,6 +41,24 @@ def arcade_choices(prefs):
     }
 
 
+def crosshair_png(value):
+    """Match the native loader's PNG header and size limits before decoding."""
+    path = Path(value)
+    if not path.is_absolute() or path.suffix.lower() != ".png":
+        return None
+    try:
+        if not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            header = stream.read(24)
+    except (OSError, ValueError):
+        return None
+    if (len(header) == 24 and header[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            and all(1 <= int.from_bytes(header[i:i+4], "big") <= 512 for i in (16, 20))):
+        return path
+    return None
+
+
 def installation():
     return ROOT/'disk.chd', ROOT/'chdr.dll', ROOT, ROOT/'resources'
 
@@ -82,6 +100,12 @@ def profile(side, local, session_name, controls, *, home=None):
     # The pause menu rewrites cabinet settings. Keep the language with the
     # launcher preferences so both local players always use the same choice.
     options = read_settings(base / "link-controls.ini")
+    # Slot zero is the current cabinet, even in a linked P2 window.
+    # Solo keeps its P1 controls when playing the right-hand camera.
+    for player, variable in ((side, "VPN3_CUSTOM_CROSSHAIR"), (3 - side, "VPN3_P2_CUSTOM_CROSSHAIR")):
+        png = crosshair_png(options.get(f"crosshair_p{player}", ""))
+        if png:
+            env[variable] = str(png)
     if not session_name and not local:
         # Solo and its two-seat Input Test share the local cabinet pairings.
         pairs = base / "link-local-1"

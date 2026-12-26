@@ -109,6 +109,8 @@ The server announces `mame_start = timecrs4` and sends the current state on conn
 
 **Pedal direction** — In **Esc → Controls**, turn on **Press pedal to hide / reload** to reverse the pedal during play. The title screen and Free Play start prompt retain the arcade behavior. Each local cabinet saves its own choice.
 
+**Custom crosshairs.** In **Arcade settings**, choose a PNG for P1 or P2 (up to 512 × 512 pixels), then **Save settings**. Keep the image at that location. Start the game and select **Esc → Controls → Player 1 or Player 2 → Crosshair → Custom PNG** in that player's window. Solo uses P1 controls even with **Play as P2**. Each LAN computer uses its own files. To switch back, select a built-in style or **Off**. **Clear** removes the saved path without deleting the image. Existing styles and the global hide setting stay in effect until you change them.
+
 Press **Esc → Input Test** to check both players' aim and buttons, even in Solo. Remap controls, adjust crosshair size and thickness, and choose a normal or thick tracking border for compatible light guns.
 
 **At the mode select screen**, choose Link Play on the **right for P1** and on the **left for P2**. On LAN, both PCs need the same build and the host picks the starting chapter.

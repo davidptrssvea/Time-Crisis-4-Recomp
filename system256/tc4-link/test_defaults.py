@@ -118,6 +118,7 @@ def test_profiles(root):
         play.save_choices(first, {"keys_shoot": "74", "keys_aim_left": "65"})
         _, env = play.profile(1, True, "test", "K")
         assert env["VPN3_KEYS_SHOOT"] == "74" and env["VPN3_KEYS_AIM_LEFT"] == "65"
+        test_crosshairs(base, prefs)
         # Solo and co-op read the same keyboard map without linking Solo to another player.
         import launcher
         assert [code for _, code in launcher.SOLO_CONTROLS] == ["a", "1", "r", "d", "K"]
@@ -198,6 +199,51 @@ def test_profiles(root):
             play.review_local_audio(prefs, lambda: calls.append(2) or True)
             assert play.read_settings(p2)["master"] == "0" and 2 not in calls
         print("PASS: new P2 audio, legacy mute opt-in, opt-out and saved mixer levels")
+
+
+def test_crosshairs(base, prefs):
+    import os
+    import struct
+    import zlib
+
+    def png(width, height):
+        def chunk(tag, data):
+            return (struct.pack(">I", len(data)) + tag + data +
+                    struct.pack(">I", zlib.crc32(tag + data)))
+        header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+        pixels = zlib.compress(bytes((width * 4 + 1) * height))
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
+
+    first, second = base / "P1 = \u00c5.PNG", base / "P2.png"
+    first.write_bytes(png(512, 512))
+    second.write_bytes(png(1, 1))
+    main, peer = "VPN3_CUSTOM_CROSSHAIR", "VPN3_P2_CUSTOM_CROSSHAIR"
+    solo = base / "local-play"
+    saved, settings = prefs.read_bytes(), (solo / play.SETTINGS).read_bytes()
+    with patch.dict(os.environ, {main: str(first), peer: str(second)}):
+        _, env = play.profile(1, False, "", "", home=solo)
+        assert main not in env and peer not in env
+        play.save_choices(prefs, {"crosshair_p1": str(first), "crosshair_p2": str(second), "hide_aim": "1"})
+        for local, session, side in [(False, "", 1), (True, "pair", 1), (True, "pair", 2),
+                                     (False, "lan", 1), (False, "lan", 2)]:
+            _, env = play.profile(side, local, session, "r", home=None if session else solo)
+            expected = (first, second) if side == 1 else (second, first)
+            assert (env[main], env[peer]) == tuple(map(str, expected))
+            assert env["TC4_HIDE_AIM"] == "1"
+        play.save_choices(solo / play.SETTINGS, {"sight": "off", "p2_sight": "custom"})
+        play.save_choices(prefs, {"crosshair_p1": "", "hide_aim": "0", "solo_side": "2"})
+        _, env = play.profile(1, False, "", "", home=solo)
+        assert main not in env and env[peer] == str(second) and "TC4_HIDE_AIM" not in env
+        assert env["VPN3_SIGHT"] == "off" and env["VPN3_P2_SIGHT"] == "custom"
+        for invalid in (b"bad", png(513, 1), png(1, 513), png(0, 1), png(1, 0)):
+            second.write_bytes(invalid)
+            assert play.crosshair_png(str(second)) is None
+        second.unlink()
+        _, env = play.profile(2, True, "pair", "r")
+        assert main not in env and peer not in env
+    prefs.write_bytes(saved)
+    (solo / play.SETTINGS).write_bytes(settings)
+    print("PASS: PNG limits, independent seats, linked P2 routing, hidden and missing sights")
 
 
 def test_reports(root):
