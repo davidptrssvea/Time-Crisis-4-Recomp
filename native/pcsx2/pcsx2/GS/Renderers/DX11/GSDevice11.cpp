@@ -3325,26 +3325,41 @@ void GSDevice11::RenderHW(GSHWDrawConfig& config)
     SubmitTC4Draw(config);
 }
 
-// Only the additive full-screen draws sampling TC4's four packed glow
-// levels. Keep the downsampling, alpha/depth passes, HUD and effects intact.
+// Match the four packed glow levels and the separate terminal glare composite.
+// Preserve the downsampling passes, HUD and unrelated additive effects.
 static bool IsTC4BloomLayer(const GSHWDrawConfig& c)
 {
     if (!c.ps.fst || !c.tex || c.pal || !c.rt || c.nverts != 4 || !c.verts ||
-        c.blend.key != 0xfeee01 || c.ps.tfx != 0 || c.colormask.key != 15 || c.depth.key != 1)
+        c.blend.key != 0xfeee01 || c.ps.tfx != 0 || c.colormask.key != 15 ||
+        (c.depth.key != 1 && c.depth.key != 9))
         return false;
     const int scale = c.rt->GetWidth() / 640;
     const auto& rect = c.drawarea;
     if (scale < 1 || c.rt->GetWidth() != 640 * scale || c.rt->GetHeight() != 224 * scale ||
         c.tex->GetWidth() != 512 * scale || c.tex->GetHeight() != 128 * scale ||
-        rect.x != 0 || rect.y != 0 || rect.z != 640 * scale || rect.w != 224 * scale)
+        rect.x != 0 || rect.y != 0 || rect.z != 640 * scale)
         return false;
     const auto& a = c.verts[0];
     const auto& b = c.verts[3];
-    return a.RGBAQ.U32[0] == 0xff808080u && a.V == 0 &&
+    // The airport skylights use the first 256x128 region with depth
+    // testing. The interlaced field offset can clip the last raster row.
+    if (c.depth.key == 9)
+        return (rect.w == 224 * scale || rect.w == 224 * scale - 1) &&
+               a.RGBAQ.U32[0] == 0x7f808080u && a.U == 0 && a.V == 0 &&
+               b.U == 4096 && b.V == 2048;
+
+    // The terminal uses tinted light (including 0xffb4afaa). RGB is the
+    // modulation, not part of the packed glow texture layout.
+    return rect.w == 224 * scale && (a.RGBAQ.U32[0] >> 24) == 0xffu && a.V == 0 &&
            ((a.U == 4096 && b.U == 6144 && b.V == 2048) ||
             (a.U == 6144 && b.U == 7168 && b.V == 1024) ||
             (a.U == 7168 && b.U == 7680 && b.V == 512) ||
             (a.U == 7680 && b.U == 7936 && b.V == 256));
+}
+
+static u32 HalfTC4Bloom(u32 rgba)
+{
+    return (rgba & 0xff000000u) | ((rgba & 0x00fefefeu) >> 1);
 }
 
 void GSDevice11::SubmitTC4Draw(GSHWDrawConfig& config)
@@ -3361,7 +3376,7 @@ void GSDevice11::SubmitTC4Draw(GSHWDrawConfig& config)
         for (int i = 0; i < 4; ++i)
         {
             reduced[i] = vertices[i];
-            reduced[i].RGBAQ.U32[0] = 0xff404040u;
+            reduced[i].RGBAQ.U32[0] = HalfTC4Bloom(vertices[i].RGBAQ.U32[0]);
         }
         config.verts = reduced;
     }
