@@ -1,0 +1,93 @@
+name: Windows No-Artwork
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published Windows release tag
+        required: true
+        type: string
+      verify_only:
+        description: Build and verify without uploading
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+concurrency:
+  group: no-artwork-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      STANDARD: "Time-Crisis-4-Windows-Setup.exe"
+    steps:
+      - name: Check release and find missing files
+        id: assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$') { throw 'Unexpected release tag' }
+          $env:OUT = Join-Path $env:RUNNER_TEMP 'release-out'
+          "OUT=$env:OUT" >> $env:GITHUB_ENV
+          $info = gh release view $env:TAG -R $env:GITHUB_REPOSITORY --json assets,isDraft | ConvertFrom-Json
+          if ($LASTEXITCODE -or $info.isDraft) { throw 'Expected a published release' }
+          $standard = $info.assets | Where-Object name -CEQ $env:STANDARD
+          if (!$standard) {
+            if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { throw 'Windows package missing' }
+            Write-Host 'No matching Windows package in this release.'
+            exit 0
+          }
+          $files = @("No-Artwork-$env:STANDARD", "No-Artwork-Time-Crisis-4-Update.zip")
+          $missing = @($files | Where-Object { $_ -cnotin $info.assets.name })
+          if (!$missing.Count -and $env:VERIFY_ONLY -ne 'true') { exit 0 }
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p $env:STANDARD -D $env:OUT
+          if ($LASTEXITCODE) { throw 'Download failed' }
+          $hash = (Get-FileHash -LiteralPath (Join-Path $env:OUT $env:STANDARD)).Hash
+          if ($standard.digest -ne "sha256:$hash") { throw 'Windows package digest mismatch' }
+          "build=true" >> $env:GITHUB_OUTPUT
+          "missing=$($missing -join ',')" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        if: steps.assets.outputs.build == 'true'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.assets.outputs.build == 'true'
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: tagged
+          persist-credentials: false
+          sparse-checkout: installer
+      - name: Build and verify No-Artwork
+        if: steps.assets.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          python -B .github/no-artwork/edition.py (Join-Path $env:OUT $env:STANDARD) tagged $env:TAG
+          if ($LASTEXITCODE) { throw 'No-Artwork verification failed' }
+      - name: Publish missing assets and verify SHA-256
+        if: steps.assets.outputs.build == 'true' && (github.event_name == 'release' || !inputs.verify_only)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MISSING: ${{ steps.assets.outputs.missing }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in ($env:MISSING -split ',')) {
+            $file = Join-Path $env:OUT $name
+            $hash = (Get-FileHash -LiteralPath $file).Hash
+            gh release upload $env:TAG -R $env:GITHUB_REPOSITORY $file
+            if ($LASTEXITCODE) { throw 'Upload failed' }
+            $info = gh release view $env:TAG -R $env:GITHUB_REPOSITORY --json assets | ConvertFrom-Json
+            $asset = $info.assets | Where-Object name -CEQ $name
+            if ($asset.digest -ne "sha256:$hash") { throw "GitHub digest mismatch for $name" }
+          }
+
