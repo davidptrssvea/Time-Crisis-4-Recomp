@@ -1,0 +1,75 @@
+name: Verified build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Preserve repository bytes for checksum verification
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build distributable files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Path verified | Out-Null
+          curl.exe -fsSL --retry 3 'https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases/download/v0.2.28/Time-Crisis-4-Source.zip' -o dependencies.zip
+          if ((Get-FileHash dependencies.zip).Hash -ne 'e957c4e1dc994dfb0a94fb74ba0854fb8190a49c6edd08c9ffb3f4d15445b340') { throw 'Unexpected digest for Time-Crisis-4-Source.zip' }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path dependencies.zip).Path)
+          try {
+            foreach ($file in 'dependencies/windows.zip') {
+              $match = @($zip.Entries | Where-Object { $_.FullName -eq $file -or $_.FullName.EndsWith("/$file") })
+              if ($match.Count -ne 1) { throw "Missing or ambiguous $file" }
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($match[0], (Join-Path $PWD $file))
+            }
+          } finally { $zip.Dispose() }
+          python -B verify_source.py
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC not found' }
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          cmd.exe /d /c "call `"$vcvars`" && python -B build_native.py -j 3 && python -B installer/package.py"
+
+          python -B installer/verify_package.py
+          Copy-Item installer/Time-Crisis-4-Windows-Setup.exe,installer/Time-Crisis-4-Update.zip verified/
+      - name: Calculate SHA-256 for each output
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem verified -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name)
+          if (!$files.Count) { throw 'No build outputs' }
+          $lines = foreach ($file in $files) {
+            if (!$file.Length -or $file.Extension -notin '.zip','.exe') { throw "Unexpected output $file" }
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content verified/SHA256SUMS.txt -Encoding ascii
+      - name: Attest the files built in this job
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'verified/*'
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-build
+          path: verified/*
+          if-no-files-found: error
+          compression-level: 0
