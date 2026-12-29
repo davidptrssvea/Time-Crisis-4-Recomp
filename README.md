@@ -13,6 +13,12 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
+## Verifying Windows downloads
+
+Microsoft Defender SmartScreen may warn about a new or unsigned build. Download from [this project's Releases](https://github.com/davidptrssvea/Time-Crisis-4-Recomp/releases). In PowerShell, run `Get-FileHash .\YOUR-FILE -Algorithm SHA256` with the actual filename and compare it with the matching SHA-256 entry. If it differs, do not run the file.
+
+For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/Time-Crisis-4-Recomp` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
+
 ## v0.2.28 · Airport glare and custom crosshairs
 
 - **Esc → Display → Bloom** now controls the separate glare that caused repeated skylight edges in the airport prologue. Choose **Off** to remove it or **Reduced** for a softer effect. **Original** remains the default. Reduced also preserves the color of tinted glow.
