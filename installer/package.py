@@ -11,9 +11,12 @@ os.chdir(here)
 base=[str(csc),'/nologo','/target:winexe','/platform:x64','/optimize+','/win32icon:TC4.ico']
 exe='Time-Crisis-4-Windows-Setup.exe'
 def build():
-    sp.run(base+['/out:Play Time Crisis 4.exe','Play.cs'],check=True)
     import re
     version=re.search(r'const string Build = "([0-9]+\.[0-9]+\.[0-9]+)"',(here/'Updates.cs').read_text('utf-8'))[1]
+    metadata = runtime / "PlayVersion.cs"
+    metadata.write_text('using System.Reflection;\n[assembly: AssemblyProduct("Time Crisis 4 Recomp")]\n'
+                        f'[assembly: AssemblyVersion("{version}.0")]\n', encoding='ascii')
+    sp.run(base+['/out:Play Time Crisis 4.exe','Play.cs',str(metadata)],check=True)
     cli=[arg if arg!='/target:winexe' else '/target:exe' for arg in base]
     sp.run(cli+['/define:UPDATER_CLI','/r:System.Web.Extensions.dll','/out:TC4 Updates.exe','Updates.cs'],check=True)
     records={}

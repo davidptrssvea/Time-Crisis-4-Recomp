@@ -10,7 +10,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("Time Crisis 4 Setup")]
-[assembly: AssemblyProduct("Time Crisis 4 • Windows")]
+[assembly: AssemblyProduct("Time Crisis 4 Recomp")]
 [assembly: AssemblyVersion(Updates.Build + ".0")]
 
 sealed class Setup:Form {
@@ -163,13 +163,16 @@ sealed class Setup:Form {
         Controls.Add(track);
         install=ActionButton("Install",462,526,184,40,accent,Start);
         destination.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Games","Time Crisis 4");
-        Report("Setup builds the game locally. Your original files stay in place.");
+        Report(Environment.GetEnvironmentVariable("SVEAKUNGEN_MANUAL_UPDATES")=="1"
+            ? "Local build. Updates are checked manually. Your original files stay in place."
+            : "Local build. Setup and launcher check GitHub for updates. No game files are sent.");
         logButton=ActionButton("Open log",34,526,108,40,field,delegate{Process.Start("notepad.exe","\""+log+"\"");});
         logButton.Visible=false;
         updates=ActionButton("",150,526,290,40,field,UpdateClick);
         updates.Font=Face(13,true);
         RefreshUpdate();
-        Shown+=delegate{CheckUpdate(false);};
+        if(Environment.GetEnvironmentVariable("SVEAKUNGEN_MANUAL_UPDATES")!="1")
+            Shown+=delegate{CheckUpdate(false);};
         AcceptButton=install;
         FormClosing+=delegate(object s,FormClosingEventArgs e){if(busy && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
     }

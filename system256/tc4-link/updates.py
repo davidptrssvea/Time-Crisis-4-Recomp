@@ -141,7 +141,8 @@ class UpdateBar:
                                 activeforeground="white", activebackground="#124d70")
         self.button.pack(side="right")
         self.refresh()
-        self.root.after(100, lambda: self.start(False))
+        if os.environ.get("SVEAKUNGEN_MANUAL_UPDATES") != "1":
+            self.root.after(100, lambda: self.start(False))
 
     def refresh(self, current=False):
         if self.offer:
