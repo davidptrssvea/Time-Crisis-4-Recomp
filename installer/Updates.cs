@@ -6,6 +6,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
+#if UPDATER_CLI
+[assembly: System.Reflection.AssemblyProduct("Time Crisis 4 Recomp")]
+[assembly: System.Reflection.AssemblyTitle("Time Crisis 4 Updates")]
+[assembly: System.Reflection.AssemblyVersion(Updates.Build + ".0")]
+#endif
+
 // Compile into Setup and the small launcher companion. No GitHub token is used.
 internal static class Updates {
     internal const string Build = "0.2.28";

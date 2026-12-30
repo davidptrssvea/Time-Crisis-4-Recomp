@@ -48,9 +48,21 @@ jobs:
           if (!$vs) { throw 'MSVC not found' }
           $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
           cmd.exe /d /c "call `"$vcvars`" && python -B build_native.py -j 3 && python -B installer/package.py"
+          if ($LASTEXITCODE) { throw 'Source build failed' }
 
           python -B installer/verify_package.py
           Copy-Item installer/Time-Crisis-4-Windows-Setup.exe,installer/Time-Crisis-4-Update.zip verified/
+      - name: Check first-party Windows binaries for SignPath review
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./.github/signpath/prepare.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: unsigned-tc4-review
+          path: out/signpath-inputs/
+          if-no-files-found: error
+          retention-days: 7
       - name: Calculate SHA-256 for each output
         shell: pwsh
         run: |

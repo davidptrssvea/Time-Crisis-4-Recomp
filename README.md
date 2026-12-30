@@ -11,6 +11,10 @@ Go wide with **16:9 Arcade Safe 2**, turn up the **4K** rendering preset, or dia
 
 </div>
 
+[Downloads](DOWNLOAD.md) · [Code signing policy](CODE_SIGNING.md) · [Privacy and removal](PRIVACY.md)
+
+This project is preparing an application to SignPath Foundation. Releases remain unsigned unless the release notes explicitly identify signed files. Setup and the launcher check GitHub for updates at startup. See the privacy notice for the manual-only option.
+
 > **Bring your own arcade files.** This unofficial project recompiles the game on your PC. The installer includes the tools. You supply the [supported disk, memory card and BIOS](#installation).
 
 ## Verifying Windows downloads
